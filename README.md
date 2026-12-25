@@ -20,10 +20,13 @@ firmware/   ESP-IDF projekat (ESP32-S3, FreeRTOS)
     mqtt_link/     veza sa MQTT brokerom, Last Will za status
     services/      formiranje JSON poruka za teme
     mq7/           CO senzor: ADC sa kalibracijom, preračunavanje u ppm
-    co_logic/      logika praga alarma
+    co_logic/      nivoi ok / upozorenje / alarm, pragovi sa histerezom
     pir/           PIR senzor preko prekida
     buzzer/        zujalica (alarm i kratki signali)
-backend/    Spring Boot (homesec-backend) + docker-compose za TimescaleDB i Mosquitto
+    eink/          drajver za Waveshare 2.13" e-ink ekran (V4)
+    display/       prikaz CO, alarma i greške senzora na ekranu
+backend/    Spring Boot (homesec-backend): prijem sa MQTT-a, REST API i web panel;
+            docker/ ima docker-compose za ceo server (backend, TimescaleDB, Mosquitto)
 docs/       šema povezivanja
 ```
 
@@ -44,6 +47,7 @@ FreeRTOS taskovi na uređaju:
 | `pir_task` | prima promene sa PIR prekida, šalje događaj o pokretu |
 | `telemetry_task` | prima događaje iz reda i šalje ih na MQTT |
 | `buzzer_task` | svira alarm ili kratke signale, ne blokira ostale taskove |
+| `display_task` | osvežava e-ink ekran: promena nivoa odmah, primetna promena CO na najmanje 30 s; puno osvežavanje posle 5 parcijalnih |
 
 ## MQTT teme
 
@@ -60,20 +64,22 @@ dok sat nije sinhronizovan, pa backend koristi vreme prijema.
 
 ## Pokretanje
 
-### 1. Baza i broker
+### 1. Server
 
 Potreban je Docker. Iz foldera `backend/docker`:
 
 ```
-docker compose up -d
+docker compose up -d --build
 ```
 
-Pokreće TimescaleDB (port 5432) i Mosquitto (port 1883). Tabele pravi backend pri prvom pokretanju,
+Pokreće TimescaleDB (port 5432), Mosquitto (port 1883) i backend (port 9091). Web panel je na
+<http://localhost:9091>: trenutna vrednost i nivo, grafikon za izabrani period, alarmi i pokreti.
+ Tabele pravi backend pri prvom pokretanju,
 a `sensor_telemetry` automatski pretvara u hypertable.
 
-### 2. Backend
+### 2. Backend bez Docker-a (za razvoj)
 
-Potrebna je Java 17 ili novija. Iz foldera `backend`:
+Potrebna je Java 17 ili novija. Prvo `docker compose stop backend`, pa iz foldera `backend`:
 
 ```
 ./mvnw clean package
@@ -82,7 +88,9 @@ java -jar target/homesec-0.0.1-SNAPSHOT.jar
 
 Backend radi na portu 9091. Pregled sačuvanih podataka:
 
+- `GET /device/radiona1/stanje`: veza, poslednje merenje, da li je alarm uključen
 - `GET /device/radiona1/co?minutes=60`: merenja CO
+- `GET /device/radiona1/co/pregled?minutes=1440`: prosek i maksimum CO po intervalima (`time_bucket`)
 - `GET /device/radiona1/pokret?hours=24`: pokreti
 - `GET /device/radiona1/alarm?hours=24`: alarmi
 
