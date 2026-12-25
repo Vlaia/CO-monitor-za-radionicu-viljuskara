@@ -22,6 +22,7 @@ firmware/   ESP-IDF projekat (ESP32-S3, FreeRTOS)
     mq7/           CO senzor: ADC sa kalibracijom, preračunavanje u ppm
     co_logic/      nivoi ok / upozorenje / alarm, pragovi sa histerezom
     pir/           PIR senzor preko prekida
+    guard_logic/   režim čuvanja: kada pokret uključuje alarm
     buzzer/        zujalica (alarm i kratki signali)
     eink/          drajver za Waveshare 2.13" e-ink ekran (V4)
     display/       prikaz CO, alarma i greške senzora na ekranu
@@ -36,7 +37,7 @@ docs/       šema povezivanja
 MQ-7 ─┐                         telemetrija               ┌─> TimescaleDB
 PIR ──┼─> ESP32-S3 ──────────> Mosquitto ──────> backend ─┤
       │   (FreeRTOS)  <──────  (MQTT)   <──────           └─> REST API
-zujalica <┘                    komande (2. faza)
+zujalica <┘                    komande
 ```
 
 FreeRTOS taskovi na uređaju:
@@ -44,10 +45,21 @@ FreeRTOS taskovi na uređaju:
 | Task | Šta radi |
 |---|---|
 | `co_task` | merenje MQ-7 na svakih 5 s, provera praga, uključuje zujalicu |
-| `pir_task` | prima promene sa PIR prekida, šalje događaj o pokretu |
+| `pir_task` | prima promene sa PIR prekida, šalje događaj o pokretu; u režimu čuvanja uključuje alarm |
 | `telemetry_task` | prima događaje iz reda i šalje ih na MQTT |
 | `buzzer_task` | svira alarm ili kratke signale, ne blokira ostale taskove |
 | `display_task` | osvežava e-ink ekran: promena nivoa odmah, primetna promena CO na najmanje 30 s; puno osvežavanje posle 5 parcijalnih |
+
+## Režimi rada
+
+| | Radno vreme | Čuvanje |
+|---|---|---|
+| Pokret | samo se beleži, bez zvuka | zujalica (brzi ritam) i alarm sa izvorom `pokret` |
+| CO alarm | radi | radi isto, ima prednost nad alarmom za pokret |
+
+Režim se bira na web panelu, a uređaj ga čuva u NVS-u, pa važi i posle nestanka struje. Posle uključenja
+čuvanja pokret se ne računa 30 s, da bi se izašlo iz radionice. Alarm za pokret prestaje 30 s posle poslednjeg
+pokreta ili prelaskom na radno vreme. Oba vremena se menjaju u menuconfig-u (**CO monitor - režim čuvanja**).
 
 ## MQTT teme
 
@@ -59,8 +71,8 @@ dok sat nije sinhronizovan, pa backend koristi vreme prijema.
 | `radiona/<id>/co` | uređaj → server | periodično (QoS 0) | `{"ppm":12.3,"mv":812,"ts":1731430000}` |
 | `radiona/<id>/pokret` | uređaj → server | na događaj (QoS 1) | `{"motion":true,"ts":1731430000}` |
 | `radiona/<id>/alarm` | uređaj → server | na događaj (QoS 1) | `{"source":"co","active":true,"ppm":120.4,"ts":1731430000}` |
-| `radiona/<id>/status` | uređaj → server | na povezivanje, retained | `{"online":true,"fw":"0.1.0","ip":"192.168.1.50"}`; broker šalje `{"online":false}` kad uređaj nestane |
-| `radiona/<id>/cmd` | server → uređaj | 2. faza | promena pragova, režima, utišavanje alarma |
+| `radiona/<id>/status` | uređaj → server | na povezivanje, retained | `{"online":true,"fw":"0.1.0","ip":"192.168.1.50","mode":"radno"}`; broker šalje `{"online":false}` kad uređaj nestane |
+| `radiona/<id>/cmd/rezim` | server → uređaj | izbor na web panelu, retained | `radno` ili `cuvanje` |
 
 ## Pokretanje
 
@@ -89,6 +101,7 @@ java -jar target/homesec-0.0.1-SNAPSHOT.jar
 Backend radi na portu 9091. Pregled sačuvanih podataka:
 
 - `GET /device/radiona1/stanje`: veza, poslednje merenje, da li je alarm uključen
+- `PUT /device/radiona1/rezim` sa telom `{"mode":"cuvanje"}`: promena režima rada
 - `GET /device/radiona1/co?minutes=60`: merenja CO
 - `GET /device/radiona1/co/pregled?minutes=1440`: prosek i maksimum CO po intervalima (`time_bucket`)
 - `GET /device/radiona1/pokret?hours=24`: pokreti
@@ -136,8 +149,9 @@ Vidi [docs/povezivanje.md](docs/povezivanje.md).
 
 **2. faza:**
 
-- [ ] e-ink displej, dva režima rada (radno vreme / čuvanje), pragovi sa histerezom
-- [ ] komande sa servera: pragovi, režim, utišavanje alarma
-- [ ] web panel, dnevni pregled zagađenja, notifikacije
+- [x] e-ink displej, dva režima rada (radno vreme / čuvanje), pragovi sa histerezom
+- [x] web panel i promena režima sa servera
+- [ ] komande sa servera: pragovi, utišavanje alarma
+- [ ] dnevni pregled zagađenja, notifikacije
 - [ ] 3D štampana kutija i probni rad u radionici
 - [ ] završna dokumentacija
