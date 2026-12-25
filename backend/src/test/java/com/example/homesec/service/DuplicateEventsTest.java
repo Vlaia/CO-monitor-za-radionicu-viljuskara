@@ -1,11 +1,13 @@
 package com.example.homesec.service;
 
+import com.example.homesec.persistence.AlarmEvent;
 import com.example.homesec.persistence.SensorType;
 import com.example.homesec.repository.AlarmEventDAO;
 import com.example.homesec.repository.SensorTelemetryDAO;
 import org.junit.jupiter.api.Test;
 
 import java.time.ZonedDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +28,18 @@ class DuplicateEventsTest {
         assertThat(service.save("r1", "co", true, 120f, time)).isTrue();
         assertThat(service.save("r1", "co", true, 120f, time)).isFalse();
         verify(dao, times(1)).save(any());
+    }
+
+    @Test
+    void alarmOffIsSavedOnlyIfAlarmWasOn() {
+        AlarmEventDAO dao = mock(AlarmEventDAO.class);
+        AlarmEventService service = new AlarmEventService(dao);
+
+        assertThat(service.save("r1", "co", false, null, time)).isFalse();
+
+        when(dao.findFirstByDeviceIdAndSourceOrderByCreatedDescIdDesc("r1", "co"))
+                .thenReturn(Optional.of(AlarmEvent.builder().active(true).build()));
+        assertThat(service.save("r1", "co", false, null, time)).isTrue();
     }
 
     @Test

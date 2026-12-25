@@ -38,7 +38,7 @@ h3 { font-size: 14px; font-weight: 400; color: var(--ink-2); }
 .notice { background: var(--surface); border: 1px solid var(--critical); border-radius: 8px; padding: 12px 20px; margin-bottom: 16px; }
 
 .now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
-.now[data-level="alarm"] { border: 2px solid var(--critical); }
+.now[data-level="alarm"], .now[data-level="motion"] { border: 2px solid var(--critical); }
 .now[data-level="warning"] { border: 2px solid var(--warning); }
 .hero { font-size: 64px; font-weight: 600; line-height: 1.15; }
 .unit { font-size: 20px; font-weight: 400; color: var(--ink-2); }
@@ -46,12 +46,16 @@ h3 { font-size: 14px; font-weight: 400; color: var(--ink-2); }
 .level::before { content: attr(data-icon); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--axis); color: #0b0b0b; font-size: 22px; }
 [data-level="ok"] .level::before { background: var(--good); color: #ffffff; }
 [data-level="warning"] .level::before { background: var(--warning); }
-[data-level="alarm"] .level::before { background: var(--critical); color: #ffffff; }
+[data-level="alarm"] .level::before, [data-level="motion"] .level::before { background: var(--critical); color: #ffffff; }
 
-.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 16px; }
-.filters button { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 14px; cursor: pointer; }
-.filters button:hover { border-color: var(--ink-2); }
-.filters button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.mode { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-top: 16px; }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.filters { margin: 24px 0 16px; }
+.buttons button { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+.buttons button:disabled { opacity: 0.5; cursor: default; }
+.buttons button:hover:enabled { border-color: var(--ink-2); }
+.buttons button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 :focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
 
 #period { display: grid; gap: 16px; transition: opacity 0.15s; }

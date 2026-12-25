@@ -60,6 +60,7 @@ const LEVELS = {
   ok: ['✓', 'U redu'],
   warning: ['!', 'Upozorenje'],
   alarm: ['✕', 'ALARM – visok CO'],
+  motion: ['✕', 'ALARM – pokret'],
   stale: ['?', 'Nema svežih merenja'],
   none: ['?', 'Još nema merenja'],
 };
@@ -68,6 +69,7 @@ function levelOf(state) {
   if (!state.lastCo) return 'none';
   if (Date.now() - new Date(state.lastCo.time) > STALE_MS) return 'stale';
   if (state.alarmActive || state.lastCo.ppm >= state.alarmPpm) return 'alarm';
+  if (state.motionAlarmActive) return 'motion';
   return state.lastCo.ppm >= state.warnPpm ? 'warning' : 'ok';
 }
 
@@ -83,11 +85,65 @@ function showState(state) {
   $('ppm').textContent = state.lastCo ? number(state.lastCo.ppm) : '–';
   $('measured').textContent = state.lastCo ? `Izmereno ${dateTime(new Date(state.lastCo.time))}` : 'Uređaj još nije poslao merenje.';
 
+  showMode(state);
+
   const connection = state.online == null ? 'nije se javio' : state.online ? 'na mreži' : 'van mreže';
   $('device').textContent = [`Uređaj ${DEVICE}: ${connection}`, state.online && state.ip, state.online && state.fw && `firmver ${state.fw}`]
     .filter(Boolean).join(' · ');
 
-  document.title = level === 'alarm' ? 'ALARM – CO monitor' : 'CO monitor';
+  document.title = level === 'alarm' || level === 'motion' ? 'ALARM – CO monitor' : 'CO monitor';
+}
+
+// ---------------------------------------------------------------- rezim rada
+
+const MODE_NOTES = {
+  radno: 'Pokret se samo beleži, bez zvuka.',
+  cuvanje: 'Pokret uključuje zujalicu i alarm. Posle uključenja imaš 30 s da izađeš.',
+};
+
+const MODE_WAIT_MS = 30000;
+let requestedMode = null; // poslato uredjaju, a jos nije potvrdjeno
+let requestedAt = 0;
+
+function showMode(state) {
+  if (state.mode === requestedMode) requestedMode = null;
+
+  let note = MODE_NOTES[state.mode] || 'Uređaj još nije javio režim.';
+  if (requestedMode) {
+    note = state.online && Date.now() - requestedAt < MODE_WAIT_MS
+      ? 'Čeka se potvrda uređaja…'
+      : 'Uređaj nije potvrdio promenu. Primeniće je kad se poveže.';
+  }
+  if ($('mode-note').textContent !== note) $('mode-note').textContent = note;
+
+  for (const button of document.querySelectorAll('#modes button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
+  }
+}
+
+async function requestMode(mode) {
+  const buttons = document.querySelectorAll('#modes button');
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    const response = await fetch(`${API}/rezim`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    });
+    if (!response.ok) throw new Error(`rezim: HTTP ${response.status}`);
+    requestedMode = mode;
+    requestedAt = Date.now();
+    $('mode-note').textContent = 'Čeka se potvrda uređaja…';
+    setTimeout(refresh, 1000);
+  } catch (error) {
+    console.error(error);
+    $('mode-note').textContent = 'Režim nije promenjen: server ili broker nije dostupan.';
+  }
+  buttons.forEach((b) => { b.disabled = false; });
+}
+
+for (const button of document.querySelectorAll('#modes button')) {
+  button.addEventListener('click', () => requestMode(button.dataset.mode));
 }
 
 // ---------------------------------------------------------------- grafikon
@@ -260,7 +316,7 @@ function showPeriod(overview, alarms, motions) {
 
   drawChart();
   fillRows($('co-rows'), points.slice().reverse().map((p) => [dateTime(new Date(p.t)), number(p.max), number(p.avg)]), 'Nema merenja u ovom periodu.');
-  fillRows($('alarm-rows'), alarms.map((a) => [dateTime(new Date(a.time)), a.active ? 'Uključen' : 'Isključen', a.ppm == null ? '–' : number(a.ppm)]), 'Nema alarma u ovom periodu.');
+  fillRows($('alarm-rows'), alarms.map((a) => [dateTime(new Date(a.time)), a.source === 'co' ? 'Visok CO' : 'Pokret', a.active ? 'Uključen' : 'Isključen', a.ppm == null ? '–' : number(a.ppm)]), 'Nema alarma u ovom periodu.');
   fillRows($('motion-rows'), moves.map(([a, b]) => [dateTime(a), b ? `${Math.max(1, Math.round((b - a) / 1000))} s` : '–']), 'Nema pokreta u ovom periodu.');
 }
 
@@ -298,14 +354,14 @@ async function refresh() {
 
 function selectPeriod(value) {
   minutes = value;
-  for (const button of document.querySelectorAll('.filters button')) {
+  for (const button of document.querySelectorAll('#periods button')) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.minutes) === minutes));
   }
   $('period').classList.add('loading');
   refresh();
 }
 
-for (const button of document.querySelectorAll('.filters button')) {
+for (const button of document.querySelectorAll('#periods button')) {
   button.addEventListener('click', () => selectPeriod(Number(button.dataset.minutes)));
 }
 

@@ -1,6 +1,7 @@
 package com.example.homesec.controller;
 
 import com.example.homesec.config.CoProperties;
+import com.example.homesec.mqtt.MqttSubscriber;
 import com.example.homesec.persistence.AlarmEvent;
 import com.example.homesec.persistence.SensorTelemetry;
 import com.example.homesec.persistence.SensorType;
@@ -9,10 +10,13 @@ import com.example.homesec.service.CoOverviewService;
 import com.example.homesec.service.DeviceStatusService;
 import com.example.homesec.service.SensorTelemetryService;
 import jakarta.annotation.Resource;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Citanje sacuvanih podataka. Uredjaj vise ne salje podatke HTTP-om nego preko MQTT-a.
@@ -20,6 +24,11 @@ import java.util.List;
 @RestController
 @RequestMapping("/device")
 public class DeviceController {
+
+    private static final Set<String> MODES = Set.of("radno", "cuvanje");
+
+    @Resource
+    private MqttSubscriber mqttSubscriber;
 
     @Resource
     private SensorTelemetryService sensorTelemetryService;
@@ -37,8 +46,12 @@ public class DeviceController {
     private CoProperties coProperties;
 
     /** online je null dok se uredjaj ne javi; lastCo je null ako jos nema merenja. */
-    public record DeviceState(Boolean online, String fw, String ip, CoPoint lastCo,
-                              boolean alarmActive, int warnPpm, int alarmPpm) {
+    public record DeviceState(Boolean online, String fw, String ip, String mode, CoPoint lastCo,
+                              boolean alarmActive, boolean motionAlarmActive, int warnPpm, int alarmPpm) {
+    }
+
+    /** mode: "radno" ili "cuvanje". */
+    public record ModeRequest(String mode) {
     }
 
     public record CoPoint(ZonedDateTime time, Float ppm, Integer mv) {
@@ -79,9 +92,25 @@ public class DeviceController {
                 status != null ? status.online() : null,
                 status != null ? status.fw() : null,
                 status != null ? status.ip() : null,
+                status != null ? status.mode() : null,
                 lastCo,
                 alarmEventService.isActive(deviceId, "co"),
+                alarmEventService.isActive(deviceId, "pokret"),
                 coProperties.warnPpm(), coProperties.alarmPpm());
+    }
+
+    /** Salje komandu uredjaju; novi rezim se vidi u /stanje tek kad ga uredjaj potvrdi. */
+    @PutMapping("/{deviceId}/rezim")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void setMode(@PathVariable String deviceId, @RequestBody ModeRequest request) {
+        // Znakovi / + # imaju posebno znacenje u MQTT temama.
+        if (!deviceId.matches("[A-Za-z0-9_-]+") || request.mode() == null || !MODES.contains(request.mode())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Neispravan uredjaj ili rezim");
+        }
+
+        if (!mqttSubscriber.sendCommand(deviceId, "rezim", request.mode())) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "MQTT broker nije dostupan");
+        }
     }
 
     @GetMapping("/{deviceId}/pokret")

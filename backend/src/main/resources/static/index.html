@@ -28,7 +28,18 @@
       <p id="level" class="level" role="status"></p>
     </section>
 
-    <div class="filters" role="group" aria-label="Period">
+    <section class="card mode">
+      <div>
+        <h2>Režim rada</h2>
+        <p id="mode-note" class="muted" role="status"></p>
+      </div>
+      <div class="buttons" id="modes" role="group" aria-label="Režim rada">
+        <button type="button" data-mode="radno">Radno vreme</button>
+        <button type="button" data-mode="cuvanje">Čuvanje</button>
+      </div>
+    </section>
+
+    <div class="buttons filters" id="periods" role="group" aria-label="Period">
       <button type="button" data-minutes="60">1 sat</button>
       <button type="button" data-minutes="360">6 sati</button>
       <button type="button" data-minutes="1440">24 sata</button>
@@ -60,7 +71,7 @@
         <section class="card">
           <h2>Alarmi</h2>
           <div class="scroll"><table>
-            <thead><tr><th>Vreme</th><th>Događaj</th><th class="num">CO (ppm)</th></tr></thead>
+            <thead><tr><th>Vreme</th><th>Uzrok</th><th>Događaj</th><th class="num">CO (ppm)</th></tr></thead>
             <tbody id="alarm-rows"></tbody>
           </table></div>
         </section>

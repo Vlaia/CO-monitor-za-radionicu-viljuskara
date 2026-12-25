@@ -16,9 +16,13 @@ public class AlarmEventService {
     @Resource
     private AlarmEventDAO alarmEventDAO;
 
-    /** Vraca false ako je isti dogadjaj vec sacuvan: MQTT QoS 1 sme da isporuci poruku vise puta. */
+    /**
+     * Vraca false ako dogadjaj ne donosi nista novo: ista poruka stigla je ponovo (MQTT QoS 1),
+     * ili uredjaj posle pokretanja javlja da alarma nema, a on i nije bio ukljucen.
+     */
     public boolean save(String deviceId, String source, boolean active, Float ppm, ZonedDateTime created) {
-        if (alarmEventDAO.existsByDeviceIdAndSourceAndActiveAndCreated(deviceId, source, active, created)) {
+        if (alarmEventDAO.existsByDeviceIdAndSourceAndActiveAndCreated(deviceId, source, active, created)
+                || (!active && !isActive(deviceId, source))) {
             return false;
         }
 

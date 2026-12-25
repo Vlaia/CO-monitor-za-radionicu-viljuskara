@@ -9,8 +9,10 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+
 /**
- * Pretplata na teme uredjaja na MQTT brokeru. Ako broker nije dostupan pri pokretanju,
+ * Pretplata na teme uredjaja i slanje komandi na MQTT brokeru. Ako broker nije dostupan pri pokretanju,
  * povezivanje se ponavlja u pozadini; posle prvog uspeha Paho se sam ponovo povezuje.
  */
 @Component
@@ -102,7 +104,29 @@ public class MqttSubscriber implements MqttCallbackExtended, DisposableBean {
 
     @Override
     public void deliveryComplete(IMqttDeliveryToken token) {
-        // Backend za sada ne salje poruke.
+        // Slanje komandi ceka potvrdu brokera u sendCommand().
+    }
+
+    /**
+     * Salje komandu na &lt;prefiks&gt;/&lt;id&gt;/cmd/&lt;name&gt;. Poruka je retained, pa je uredjaj dobija
+     * i ako se poveze kasnije. Vraca false ako broker nije dostupan.
+     */
+    public boolean sendCommand(String deviceId, String name, String value) {
+        MqttClient current = client;
+
+        if (current == null || !current.isConnected()) {
+            return false;
+        }
+
+        try {
+            current.publish(properties.topicPrefix() + "/" + deviceId + "/cmd/" + name,
+                    value.getBytes(StandardCharsets.UTF_8), 1, true);
+            log.info("[{}] Komanda {} = {}", deviceId, name, value);
+            return true;
+        } catch (MqttException e) {
+            log.warn("[{}] Komanda {} nije poslata: {}", deviceId, name, e.getMessage());
+            return false;
+        }
     }
 
     @Override

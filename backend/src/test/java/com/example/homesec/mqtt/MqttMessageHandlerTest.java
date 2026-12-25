@@ -76,12 +76,20 @@ class MqttMessageHandlerTest {
     void remembersDeviceStatus() {
         assertThat(deviceStatusService.find("radiona1")).isNull();
 
-        handler.handle("radiona/radiona1/status", json("{\"online\":true,\"fw\":\"0.1.0\",\"ip\":\"10.0.0.5\"}"));
+        handler.handle("radiona/radiona1/status", json("{\"online\":true,\"fw\":\"0.1.0\",\"ip\":\"10.0.0.5\",\"mode\":\"cuvanje\"}"));
         assertThat(deviceStatusService.find("radiona1").online()).isTrue();
 
         // Last Will: broker javlja da je uredjaj nestao.
         handler.handle("radiona/radiona1/status", json("{\"online\":false}"));
         assertThat(deviceStatusService.find("radiona1").online()).isFalse();
+        assertThat(deviceStatusService.find("radiona1").mode()).isEqualTo("cuvanje");
+    }
+
+    @Test
+    void savesMotionAlarmWithoutPpm() {
+        handler.handle("radiona/radiona1/alarm", json("{\"source\":\"pokret\",\"active\":true,\"ts\":1731430000}"));
+
+        verify(alarmEventService).save(eq("radiona1"), eq("pokret"), eq(true), isNull(), any());
     }
 
     @Test
