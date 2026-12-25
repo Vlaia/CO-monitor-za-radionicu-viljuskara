@@ -56,13 +56,27 @@ esp_err_t send_motion_detected(bool motion, time_t ts)
     return finish_and_send(json, length, ts, "pokret", 1);
 }
 
-esp_err_t send_alarm(const char *source, bool active, float ppm, time_t ts)
+esp_err_t send_co_alarm(bool active, float ppm, time_t ts)
+{
+    char json[JSON_MAX_LEN];
+
+    int length = snprintf(json, sizeof(json), "{\"source\":\"co\",\"active\":%s",
+                          active ? "true" : "false");
+
+    if (ppm >= 0.0f) {
+        length += snprintf(json + length, sizeof(json) - length, ",\"ppm\":%.1f", (double)ppm);
+    }
+
+    return finish_and_send(json, length, ts, "alarm", 1);
+}
+
+esp_err_t send_motion_alarm(bool active, time_t ts)
 {
     char json[JSON_MAX_LEN];
 
     int length = snprintf(json, sizeof(json),
-                          "{\"source\":\"%s\",\"active\":%s,\"ppm\":%.1f",
-                          source, active ? "true" : "false", (double)ppm);
+                          "{\"source\":\"pokret\",\"active\":%s",
+                          active ? "true" : "false");
 
     return finish_and_send(json, length, ts, "alarm", 1);
 }

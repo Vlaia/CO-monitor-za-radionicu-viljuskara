@@ -173,3 +173,20 @@ menu "CO monitor - alarm"
             Nivo se spusta tek kada vrednost padne ispod praga za ovoliko.
 
 endmenu
+
+menu "CO monitor - rezim cuvanja"
+
+    config GUARD_EXIT_DELAY_S
+        int "Vreme za izlazak (s)"
+        range 0 300
+        default 30
+        help
+            Posle ukljucenja cuvanja (i posle ukljucenja struje) pokret se
+            ovoliko dugo ne racuna.
+
+    config GUARD_SIREN_S
+        int "Trajanje alarma posle poslednjeg pokreta (s)"
+        range 5 600
+        default 30
+
+endmenu

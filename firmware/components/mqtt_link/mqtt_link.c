@@ -15,8 +15,11 @@ static const char *TAG = "MQTT";
 
 static esp_mqtt_client_handle_t client = NULL;
 static volatile bool connected = false;
+static const char *volatile device_mode = "";
+static mqtt_command_cb_t command_handler = NULL;
 
 static char status_topic[TOPIC_MAX_LEN];
+static char command_prefix[TOPIC_MAX_LEN]; // <prefiks>/<id>/cmd/
 
 static const char LWT_PAYLOAD[] = "{\"online\":false}";
 
@@ -37,10 +40,44 @@ static void publish_online_status(void)
 
     char payload[128];
     int len = snprintf(payload, sizeof(payload),
-                       "{\"online\":true,\"fw\":\"%s\",\"ip\":\"%s\"}",
-                       esp_app_get_description()->version, ip);
+                       "{\"online\":true,\"fw\":\"%s\",\"ip\":\"%s\",\"mode\":\"%s\"}",
+                       esp_app_get_description()->version, ip, device_mode);
 
     esp_mqtt_client_publish(client, status_topic, payload, len, 1, 1);
+}
+
+static void subscribe_commands(void)
+{
+    char filter[TOPIC_MAX_LEN + 1];
+    snprintf(filter, sizeof(filter), "%s+", command_prefix);
+
+    if (esp_mqtt_client_subscribe_single(client, filter, 1) < 0) {
+        ESP_LOGW(TAG, "Pretplata na %s nije uspela", filter);
+    }
+}
+
+static void handle_command(const esp_mqtt_event_t *event)
+{
+    char name[16];
+    char value[32];
+    int prefix_len = strlen(command_prefix);
+    int name_len = event->topic_len - prefix_len;
+
+    // Komande su kratke; sve duze (ili u delovima) nije nase.
+    if (command_handler == NULL || event->data_len != event->total_data_len ||
+        name_len <= 0 || name_len >= (int)sizeof(name) ||
+        event->data_len <= 0 || event->data_len >= (int)sizeof(value) ||
+        strncmp(event->topic, command_prefix, prefix_len) != 0) {
+        ESP_LOGW(TAG, "Neispravna komanda");
+        return;
+    }
+
+    memcpy(name, event->topic + prefix_len, name_len);
+    name[name_len] = '\0';
+    memcpy(value, event->data, event->data_len);
+    value[event->data_len] = '\0';
+
+    command_handler(name, value);
 }
 
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
@@ -48,13 +85,17 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 {
     (void)handler_args;
     (void)base;
-    (void)event_data;
 
     switch ((esp_mqtt_event_id_t)event_id) {
     case MQTT_EVENT_CONNECTED:
         connected = true;
         ESP_LOGI(TAG, "Povezan na broker %s", CONFIG_MQTT_BROKER_URI);
         publish_online_status();
+        subscribe_commands();
+        break;
+
+    case MQTT_EVENT_DATA:
+        handle_command(event_data);
         break;
 
     case MQTT_EVENT_DISCONNECTED:
@@ -78,6 +119,7 @@ esp_err_t mqtt_link_start(void)
     }
 
     build_topic(status_topic, sizeof(status_topic), "status");
+    build_topic(command_prefix, sizeof(command_prefix), "cmd/");
 
     esp_mqtt_client_config_t cfg = {
         .broker.address.uri = CONFIG_MQTT_BROKER_URI,
@@ -107,6 +149,20 @@ esp_err_t mqtt_link_start(void)
     }
 
     return err;
+}
+
+void mqtt_link_set_command_handler(mqtt_command_cb_t handler)
+{
+    command_handler = handler;
+}
+
+void mqtt_link_set_mode(const char *mode)
+{
+    device_mode = mode;
+
+    if (connected) {
+        publish_online_status();
+    }
 }
 
 bool mqtt_link_is_connected(void)

@@ -64,6 +64,10 @@ static void draw(const display_state_t *s)
 {
     eink_clear();
 
+    if (s->guard) {
+        eink_text(184, 38, "CUVANJE", EINK_FONT_16);
+    }
+
     switch (s->mode) {
     case DISPLAY_WARMUP:
         eink_text(MARGIN_X, 8, "CO monitor", EINK_FONT_24);
@@ -89,7 +93,8 @@ static void draw(const display_state_t *s)
 static bool refresh_needed(const display_state_t *state, const display_state_t *shown,
                            TickType_t elapsed)
 {
-    if (state->mode != shown->mode || state->level != shown->level) {
+    if (state->mode != shown->mode || state->level != shown->level ||
+        state->guard != shown->guard) {
         return true;
     }
 

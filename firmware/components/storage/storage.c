@@ -13,6 +13,7 @@
 #define KEY_PASSWORD "pass"
 #define KEY_ALARM    "co_alarm"
 #define KEY_R0       "mq7_r0"
+#define KEY_GUARD    "guard"
 
 static const char *TAG = "STORAGE";
 
@@ -141,6 +142,7 @@ esp_err_t storage_load_settings(device_settings_t *settings)
         return err;
     }
 
+    uint8_t u8;
     uint16_t u16;
     uint32_t u32;
 
@@ -152,6 +154,11 @@ esp_err_t storage_load_settings(device_settings_t *settings)
     if (nvs_get_u32(handle, KEY_R0, &u32) == ESP_OK)
     {
         settings->mq7_r0_ohm = u32;
+    }
+
+    if (nvs_get_u8(handle, KEY_GUARD, &u8) == ESP_OK)
+    {
+        settings->guard_mode = u8 != 0;
     }
 
     nvs_close(handle);
@@ -179,6 +186,11 @@ esp_err_t storage_save_settings(const device_settings_t *settings)
     if (err == ESP_OK)
     {
         err = nvs_set_u32(handle, KEY_R0, settings->mq7_r0_ohm);
+    }
+
+    if (err == ESP_OK)
+    {
+        err = nvs_set_u8(handle, KEY_GUARD, settings->guard_mode ? 1 : 0);
     }
 
     if (err == ESP_OK)

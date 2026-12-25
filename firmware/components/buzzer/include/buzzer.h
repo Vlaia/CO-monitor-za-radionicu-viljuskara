@@ -13,10 +13,18 @@ esp_err_t buzzer_on(void);
 esp_err_t buzzer_off(void);
 
 // Alarm: isprekidan zvuk dok se ne ugasi.
-void buzzer_set_alarm(bool active);
+// Alarm svira dok je ukljucen bar jedan izvor, pa kraj pokreta ne moze da ugasi
+// alarm za CO. Pokret ima brzi ritam; ako su aktivna oba, cuje se ritam za CO.
+typedef enum
+{
+    BUZZER_ALARM_CO = 1 << 0,
+    BUZZER_ALARM_MOTION = 1 << 1,
+} buzzer_alarm_t;
+
+void buzzer_set_alarm(buzzer_alarm_t source, bool active);
 bool buzzer_alarm_active(void);
 
-// Kratki pisak `count` puta (npr. na pokret). Ne blokira.
+// Kratki pisak `count` puta (npr. na promenu rezima). Ne blokira.
 void buzzer_chirp(uint8_t count);
 
 #endif

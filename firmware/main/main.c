@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "freertos/FreeRTOS.h"
@@ -9,6 +10,7 @@
 #include "esp_log.h"
 #include "esp_err.h"
 #include "esp_netif_sntp.h"
+#include "esp_timer.h"
 #include "sdkconfig.h"
 
 #include "storage.h"
@@ -19,6 +21,7 @@
 #include "pir.h"
 #include "mq7.h"
 #include "co_logic.h"
+#include "guard_logic.h"
 #include "display.h"
 
 static const char *TAG = "MAIN";
@@ -31,6 +34,7 @@ typedef enum
     EV_CO_SAMPLE,
     EV_CO_ALARM,
     EV_MOTION,
+    EV_MOTION_ALARM,
 } app_event_type_t;
 
 typedef struct
@@ -39,7 +43,7 @@ typedef struct
     time_t ts;
     float ppm;
     int sensor_mv;
-    bool active; // EV_CO_ALARM: alarm ukljucen; EV_MOTION: pocetak pokreta
+    bool active; // alarmi: ukljucen; EV_MOTION: pocetak pokreta
 } app_event_t;
 
 static QueueHandle_t event_queue = NULL;
@@ -49,6 +53,14 @@ static device_settings_t settings = {
     .co_alarm_ppm = CONFIG_CO_ALARM_PPM,
     .mq7_r0_ohm = CONFIG_MQ7_R0_OHM,
 };
+
+// Rezim rada zadaje server (MQTT task), a citaju ga taskovi senzora.
+static volatile bool guard_mode = false;
+
+static const char *mode_name(bool guard)
+{
+    return guard ? "cuvanje" : "radno";
+}
 
 static time_t now_ts(void)
 {
@@ -76,6 +88,7 @@ static void measure_co(co_logic_t *logic)
         display_state_t error_state = {
             .mode = DISPLAY_SENSOR_ERROR,
             .level = logic->level,
+            .guard = guard_mode,
         };
 
         display_update(&error_state);
@@ -109,7 +122,7 @@ static void measure_co(co_logic_t *logic)
 
     // Upozorenje ide samo na ekran; zujalica i server dobijaju alarm.
     if (alarm != was_alarm) {
-        buzzer_set_alarm(alarm);
+        buzzer_set_alarm(BUZZER_ALARM_CO, alarm);
 
         app_event_t ev = {
             .type = EV_CO_ALARM,
@@ -125,6 +138,7 @@ static void measure_co(co_logic_t *logic)
         .mode = DISPLAY_MEASURING,
         .ppm = reading.ppm,
         .level = logic->level,
+        .guard = guard_mode,
         .ts = ts,
     };
 
@@ -159,35 +173,75 @@ static void pir_task(void *pvParameters)
     (void)pvParameters;
 
     pir_edge_t edge;
-    bool last_motion = false;
+    bool motion = false;
+
+    guard_logic_t logic;
+    guard_logic_init(&logic, guard_mode, CONFIG_GUARD_EXIT_DELAY_S * 1000,
+                     CONFIG_GUARD_SIREN_S * 1000, esp_timer_get_time() / 1000);
 
     while (1) {
-        if (xQueueReceive(pir_queue, &edge, portMAX_DELAY) != pdTRUE) {
-            continue;
-        }
+        // Budi se i bez pokreta, zbog promene rezima i isteka alarma.
+        bool received = xQueueReceive(pir_queue, &edge, pdMS_TO_TICKS(500)) == pdTRUE;
 
         // Smetnje mogu da daju vise prekida za isti nivo.
-        if (edge.motion == last_motion) {
-            continue;
+        if (received && edge.motion != motion) {
+            motion = edge.motion;
+
+            ESP_LOGI(TAG, "%s", motion ? "Detektovan pokret!" : "Pokret prestao.");
+
+            app_event_t ev = {
+                .type = EV_MOTION,
+                .ts = now_ts(),
+                .active = motion,
+            };
+
+            post_event(&ev, pdMS_TO_TICKS(100));
         }
 
-        last_motion = edge.motion;
+        if (guard_logic_update(&logic, guard_mode, motion, esp_timer_get_time() / 1000)) {
+            ESP_LOGW(TAG, "Alarm za pokret: %s", logic.alarm ? "UKLJUCEN" : "iskljucen");
 
-        ESP_LOGI(TAG, "%s", edge.motion ? "Detektovan pokret!" : "Pokret prestao.");
+            buzzer_set_alarm(BUZZER_ALARM_MOTION, logic.alarm);
 
-        if (edge.motion) {
-            // Ponasanje sa vezbi: zujalica se oglasi na pokret.
-            buzzer_chirp(3);
+            app_event_t ev = {
+                .type = EV_MOTION_ALARM,
+                .ts = now_ts(),
+                .active = logic.alarm,
+            };
+
+            post_event(&ev, pdMS_TO_TICKS(100));
         }
-
-        app_event_t ev = {
-            .type = EV_MOTION,
-            .ts = now_ts(),
-            .active = edge.motion,
-        };
-
-        post_event(&ev, pdMS_TO_TICKS(100));
     }
+}
+
+// ---------------------------------------------------------------- komande
+
+// Komanda je retained, pa stize i posle svakog povezivanja; tada nema promene.
+static void on_command(const char *name, const char *value)
+{
+    bool guard = strcmp(value, mode_name(true)) == 0;
+
+    if (strcmp(name, "rezim") != 0 || (!guard && strcmp(value, mode_name(false)) != 0)) {
+        ESP_LOGW(TAG, "Nepoznata komanda %s = %s", name, value);
+        return;
+    }
+
+    if (guard == guard_mode) {
+        return;
+    }
+
+    guard_mode = guard;
+    ESP_LOGI(TAG, "Rezim rada: %s", mode_name(guard));
+
+    settings.guard_mode = guard;
+    esp_err_t err = storage_save_settings(&settings);
+
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Rezim nije sacuvan u NVS: %s", esp_err_to_name(err));
+    }
+
+    buzzer_chirp(guard ? 1 : 2);
+    mqtt_link_set_mode(mode_name(guard));
 }
 
 // ---------------------------------------------------------------- telemetrija
@@ -215,7 +269,11 @@ static void telemetry_task(void *pvParameters)
             break;
 
         case EV_CO_ALARM:
-            err = send_alarm("co", ev.active, ev.ppm, ev.ts);
+            err = send_co_alarm(ev.active, ev.ppm, ev.ts);
+            break;
+
+        case EV_MOTION_ALARM:
+            err = send_motion_alarm(ev.active, ev.ts);
             break;
 
         case EV_MOTION:
@@ -277,10 +335,18 @@ static void network_start(void)
 
     time_init(connected);
 
+    mqtt_link_set_command_handler(on_command);
     err = mqtt_link_start();
 
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "MQTT nije pokrenut: %s", esp_err_to_name(err));
+        return;
+    }
+
+    // Ako je uredjaj ostao bez struje usred alarma, server jos misli da alarm traje.
+    if (!buzzer_alarm_active()) {
+        send_co_alarm(false, -1.0f, now_ts());
+        send_motion_alarm(false, now_ts());
     }
 }
 
@@ -310,8 +376,10 @@ void app_main(void)
     // Pragovi iz NVS-a; pri prvom pokretanju upisuju se podrazumevane vrednosti.
     storage_load_settings(&settings);
     storage_save_settings(&settings);
-    ESP_LOGI(TAG, "Prag alarma: %u ppm, R0: %lu ohm",
-             settings.co_alarm_ppm, (unsigned long)settings.mq7_r0_ohm);
+    guard_mode = settings.guard_mode;
+    mqtt_link_set_mode(mode_name(guard_mode));
+    ESP_LOGI(TAG, "Prag alarma: %u ppm, R0: %lu ohm, rezim: %s",
+             settings.co_alarm_ppm, (unsigned long)settings.mq7_r0_ohm, mode_name(guard_mode));
 
     ESP_ERROR_CHECK(buzzer_init());
 
@@ -322,7 +390,7 @@ void app_main(void)
         ESP_LOGW(TAG, "Ekran nije pokrenut: %s", esp_err_to_name(err));
     }
 
-    display_update(&(display_state_t){.mode = DISPLAY_WARMUP});
+    display_update(&(display_state_t){.mode = DISPLAY_WARMUP, .guard = guard_mode});
 
     event_queue = xQueueCreate(16, sizeof(app_event_t));
     pir_queue = xQueueCreate(8, sizeof(pir_edge_t));

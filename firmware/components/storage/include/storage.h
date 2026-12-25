@@ -1,6 +1,7 @@
 #ifndef STORAGE_H
 #define STORAGE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -21,6 +22,7 @@ typedef struct
 {
     uint16_t co_alarm_ppm; // prag alarma za CO
     uint32_t mq7_r0_ohm;   // kalibracija MQ-7 senzora
+    bool guard_mode;       // rezim cuvanja (false = radno vreme)
 } device_settings_t;
 
 esp_err_t initialize_nvs(void);

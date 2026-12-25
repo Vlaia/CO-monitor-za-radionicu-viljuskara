@@ -8,6 +8,15 @@
 // npr. radiona/radiona1/co. Na temi "status" se drzi retained poruka
 // {"online":true/false}; false salje broker (Last Will) kada uredjaj nestane.
 
+// Poruka sa teme cmd/<name>. Zove se iz MQTT taska.
+typedef void (*mqtt_command_cb_t)(const char *name, const char *value);
+
+// Pozvati pre mqtt_link_start().
+void mqtt_link_set_command_handler(mqtt_command_cb_t handler);
+
+// Rezim rada koji se javlja u poruci "status"; string mora trajno da postoji.
+void mqtt_link_set_mode(const char *mode);
+
 esp_err_t mqtt_link_start(void);
 bool mqtt_link_is_connected(void);
 

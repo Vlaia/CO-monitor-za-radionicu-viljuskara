@@ -16,7 +16,8 @@ esp_err_t send_co_measurement(float ppm, int sensor_mv, time_t ts);
 esp_err_t send_motion_detected(bool motion, time_t ts);
 
 // radiona/<id>/alarm - ukljucenje/iskljucenje alarma (QoS 1)
-// source: "co" ili "pokret"
-esp_err_t send_alarm(const char *source, bool active, float ppm, time_t ts);
+// Izvor je "co" ili "pokret". Negativan ppm = vrednost nije poznata, ne salje se.
+esp_err_t send_co_alarm(bool active, float ppm, time_t ts);
+esp_err_t send_motion_alarm(bool active, time_t ts);
 
 #endif
