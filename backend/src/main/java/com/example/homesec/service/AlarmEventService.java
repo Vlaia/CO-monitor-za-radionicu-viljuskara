@@ -16,7 +16,12 @@ public class AlarmEventService {
     @Resource
     private AlarmEventDAO alarmEventDAO;
 
-    public AlarmEvent save(String deviceId, String source, boolean active, Float ppm, ZonedDateTime created) {
+    /** Vraca false ako je isti dogadjaj vec sacuvan: MQTT QoS 1 sme da isporuci poruku vise puta. */
+    public boolean save(String deviceId, String source, boolean active, Float ppm, ZonedDateTime created) {
+        if (alarmEventDAO.existsByDeviceIdAndSourceAndActiveAndCreated(deviceId, source, active, created)) {
+            return false;
+        }
+
         AlarmEvent event = AlarmEvent.builder()
                 .deviceId(deviceId)
                 .source(source)
@@ -25,7 +30,15 @@ public class AlarmEventService {
                 .created(created)
                 .build();
 
-        return alarmEventDAO.save(event);
+        alarmEventDAO.save(event);
+        return true;
+    }
+
+    /** Da li je poslednji poznati dogadjaj ovog izvora ukljucenje alarma. */
+    public boolean isActive(String deviceId, String source) {
+        return alarmEventDAO.findFirstByDeviceIdAndSourceOrderByCreatedDescIdDesc(deviceId, source)
+                .map(AlarmEvent::getActive)
+                .orElse(false);
     }
 
     public List<AlarmEvent> findSince(String deviceId, ZonedDateTime since) {

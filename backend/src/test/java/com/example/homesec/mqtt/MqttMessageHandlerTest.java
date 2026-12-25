@@ -2,6 +2,7 @@ package com.example.homesec.mqtt;
 
 import com.example.homesec.config.MqttProperties;
 import com.example.homesec.service.AlarmEventService;
+import com.example.homesec.service.DeviceStatusService;
 import com.example.homesec.service.SensorTelemetryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,16 +19,19 @@ class MqttMessageHandlerTest {
 
     private SensorTelemetryService telemetryService;
     private AlarmEventService alarmEventService;
+    private DeviceStatusService deviceStatusService;
     private MqttMessageHandler handler;
 
     @BeforeEach
     void setUp() {
         telemetryService = mock(SensorTelemetryService.class);
         alarmEventService = mock(AlarmEventService.class);
+        deviceStatusService = new DeviceStatusService();
         handler = new MqttMessageHandler(
                 JsonMapper.builder().build(),
                 telemetryService,
                 alarmEventService,
+                deviceStatusService,
                 new MqttProperties("tcp://localhost:1883", "test", "radiona"));
     }
 
@@ -66,6 +70,18 @@ class MqttMessageHandlerTest {
                 json("{\"source\":\"co\",\"active\":true,\"ppm\":120.0,\"ts\":1731430000}"));
 
         verify(alarmEventService).save(eq("radiona1"), eq("co"), eq(true), eq(120.0f), any());
+    }
+
+    @Test
+    void remembersDeviceStatus() {
+        assertThat(deviceStatusService.find("radiona1")).isNull();
+
+        handler.handle("radiona/radiona1/status", json("{\"online\":true,\"fw\":\"0.1.0\",\"ip\":\"10.0.0.5\"}"));
+        assertThat(deviceStatusService.find("radiona1").online()).isTrue();
+
+        // Last Will: broker javlja da je uredjaj nestao.
+        handler.handle("radiona/radiona1/status", json("{\"online\":false}"));
+        assertThat(deviceStatusService.find("radiona1").online()).isFalse();
     }
 
     @Test

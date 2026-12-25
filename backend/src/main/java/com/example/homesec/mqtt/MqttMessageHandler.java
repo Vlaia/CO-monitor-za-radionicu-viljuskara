@@ -6,6 +6,7 @@ import com.example.homesec.mqtt.model.CoMessage;
 import com.example.homesec.mqtt.model.MotionMessage;
 import com.example.homesec.mqtt.model.StatusMessage;
 import com.example.homesec.service.AlarmEventService;
+import com.example.homesec.service.DeviceStatusService;
 import com.example.homesec.service.SensorTelemetryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,15 +27,18 @@ public class MqttMessageHandler {
     private final ObjectMapper objectMapper;
     private final SensorTelemetryService sensorTelemetryService;
     private final AlarmEventService alarmEventService;
+    private final DeviceStatusService deviceStatusService;
     private final String topicPrefix;
 
     public MqttMessageHandler(ObjectMapper objectMapper,
                               SensorTelemetryService sensorTelemetryService,
                               AlarmEventService alarmEventService,
+                              DeviceStatusService deviceStatusService,
                               MqttProperties mqttProperties) {
         this.objectMapper = objectMapper;
         this.sensorTelemetryService = sensorTelemetryService;
         this.alarmEventService = alarmEventService;
+        this.deviceStatusService = deviceStatusService;
         this.topicPrefix = mqttProperties.topicPrefix();
     }
 
@@ -78,7 +82,11 @@ public class MqttMessageHandler {
             return;
         }
 
-        sensorTelemetryService.saveMotion(deviceId, msg.motion(), toTime(msg.ts()));
+        if (!sensorTelemetryService.saveMotion(deviceId, msg.motion(), toTime(msg.ts()))) {
+            log.debug("[{}] Ponovljena poruka o pokretu", deviceId);
+            return;
+        }
+
         log.info("[{}] Pokret: {}", deviceId, msg.motion() ? "pocetak" : "kraj");
     }
 
@@ -88,12 +96,17 @@ public class MqttMessageHandler {
             return;
         }
 
-        alarmEventService.save(deviceId, msg.source(), msg.active(), msg.ppm(), toTime(msg.ts()));
+        if (!alarmEventService.save(deviceId, msg.source(), msg.active(), msg.ppm(), toTime(msg.ts()))) {
+            log.debug("[{}] Ponovljena poruka o alarmu", deviceId);
+            return;
+        }
+
         log.warn("[{}] ALARM {} ({}): {} ppm", deviceId, msg.active() ? "UKLJUCEN" : "iskljucen",
                 msg.source(), msg.ppm());
     }
 
     private void handleStatus(String deviceId, StatusMessage msg) {
+        deviceStatusService.update(deviceId, Boolean.TRUE.equals(msg.online()), msg.fw(), msg.ip());
         log.info("[{}] Status: {} (fw {}, ip {})", deviceId,
                 Boolean.TRUE.equals(msg.online()) ? "online" : "offline", msg.fw(), msg.ip());
     }

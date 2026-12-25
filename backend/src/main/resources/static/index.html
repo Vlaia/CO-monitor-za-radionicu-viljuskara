@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CO monitor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CO monitor</h1>
+      <p class="muted">Radionica viljuškara</p>
+    </div>
+    <p id="device" class="muted"></p>
+  </header>
+
+  <main>
+    <p id="error" class="notice" role="alert" hidden>Server se ne javlja. Prikazani su poslednji učitani podaci.</p>
+
+    <section id="now" class="card now" data-level="none">
+      <div>
+        <h2>Trenutno</h2>
+        <p class="hero"><span id="ppm">–</span> <span class="unit">ppm CO</span></p>
+        <p id="measured" class="muted">Učitavanje…</p>
+      </div>
+      <p id="level" class="level" role="status"></p>
+    </section>
+
+    <div class="filters" role="group" aria-label="Period">
+      <button type="button" data-minutes="60">1 sat</button>
+      <button type="button" data-minutes="360">6 sati</button>
+      <button type="button" data-minutes="1440">24 sata</button>
+      <button type="button" data-minutes="10080">7 dana</button>
+    </div>
+
+    <div id="period">
+      <section class="tiles" aria-label="Zbir za period">
+        <div class="card"><h3>Najviša vrednost</h3><p class="value" id="t-max">–</p></div>
+        <div class="card"><h3>Prosek</h3><p class="value" id="t-avg">–</p></div>
+        <div class="card"><h3>Alarmi</h3><p class="value" id="t-alarms">–</p></div>
+        <div class="card"><h3>Pokreti</h3><p class="value" id="t-motions">–</p></div>
+      </section>
+
+      <section class="card">
+        <h2>Koncentracija CO</h2>
+        <p class="muted" id="chart-note"></p>
+        <div id="chart" class="chart" tabindex="0" role="img" aria-label="Grafikon koncentracije CO"></div>
+        <details>
+          <summary>Prikaži kao tabelu</summary>
+          <div class="scroll"><table>
+            <thead><tr><th>Vreme</th><th class="num">Najviše (ppm)</th><th class="num">Prosek (ppm)</th></tr></thead>
+            <tbody id="co-rows"></tbody>
+          </table></div>
+        </details>
+      </section>
+
+      <div class="columns">
+        <section class="card">
+          <h2>Alarmi</h2>
+          <div class="scroll"><table>
+            <thead><tr><th>Vreme</th><th>Događaj</th><th class="num">CO (ppm)</th></tr></thead>
+            <tbody id="alarm-rows"></tbody>
+          </table></div>
+        </section>
+        <section class="card">
+          <h2>Pokreti</h2>
+          <div class="scroll"><table>
+            <thead><tr><th>Početak</th><th class="num">Trajanje</th></tr></thead>
+            <tbody id="motion-rows"></tbody>
+          </table></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
