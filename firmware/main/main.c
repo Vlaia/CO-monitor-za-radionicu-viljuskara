@@ -19,6 +19,7 @@
 #include "pir.h"
 #include "mq7.h"
 #include "co_logic.h"
+#include "display.h"
 
 static const char *TAG = "MAIN";
 
@@ -71,6 +72,13 @@ static void measure_co(co_logic_t *logic)
 
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Greska pri citanju MQ-7: %s", esp_err_to_name(err));
+
+        display_state_t error_state = {
+            .mode = DISPLAY_SENSOR_ERROR,
+            .level = logic->level,
+        };
+
+        display_update(&error_state);
         return;
     }
 
@@ -89,12 +97,18 @@ static void measure_co(co_logic_t *logic)
     // Periodicno merenje: ako je red pun, novo merenje se odbacuje.
     post_event(&sample, 0);
 
+    bool was_alarm = logic->level == CO_LEVEL_ALARM;
+
     if (co_logic_update(logic, reading.ppm)) {
-        bool alarm = logic->level == CO_LEVEL_ALARM;
+        ESP_LOGW(TAG, "CO nivo: %s (%.1f ppm, pragovi %u / %u ppm)",
+                 co_level_name(logic->level), (double)reading.ppm,
+                 logic->warn_ppm, logic->alarm_ppm);
+    }
 
-        ESP_LOGW(TAG, "CO nivo: %s (%.1f ppm, prag %u ppm)",
-                 co_level_name(logic->level), (double)reading.ppm, logic->alarm_ppm);
+    bool alarm = logic->level == CO_LEVEL_ALARM;
 
+    // Upozorenje ide samo na ekran; zujalica i server dobijaju alarm.
+    if (alarm != was_alarm) {
         buzzer_set_alarm(alarm);
 
         app_event_t ev = {
@@ -106,6 +120,15 @@ static void measure_co(co_logic_t *logic)
 
         post_event(&ev, pdMS_TO_TICKS(100));
     }
+
+    display_state_t state = {
+        .mode = DISPLAY_MEASURING,
+        .ppm = reading.ppm,
+        .level = logic->level,
+        .ts = ts,
+    };
+
+    display_update(&state);
 }
 
 static void co_task(void *pvParameters)
@@ -113,7 +136,7 @@ static void co_task(void *pvParameters)
     (void)pvParameters;
 
     co_logic_t logic;
-    co_logic_init(&logic, settings.co_alarm_ppm);
+    co_logic_init(&logic, CONFIG_CO_WARN_PPM, settings.co_alarm_ppm, CONFIG_CO_HYSTERESIS_PPM);
 
     const TickType_t sample_period = pdMS_TO_TICKS(CONFIG_MQ7_SAMPLE_PERIOD_MS);
 
@@ -209,11 +232,8 @@ static void telemetry_task(void *pvParameters)
 
 // ---------------------------------------------------------------- init
 
-static void time_init(void)
+static void time_init(bool wait)
 {
-    setenv("TZ", CONFIG_TIMEZONE, 1);
-    tzset();
-
     esp_sntp_config_t sntp_cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     esp_err_t err = esp_netif_sntp_init(&sntp_cfg);
 
@@ -222,10 +242,45 @@ static void time_init(void)
         return;
     }
 
-    if (esp_netif_sntp_sync_wait(pdMS_TO_TICKS(10000)) == ESP_OK) {
+    // Bez veze SNTP pokusava u pozadini i sinhronizuje se kada se mreza pojavi.
+    if (wait && esp_netif_sntp_sync_wait(pdMS_TO_TICKS(10000)) == ESP_OK) {
         ESP_LOGI(TAG, "Vreme sinhronizovano");
     } else {
         ESP_LOGW(TAG, "Vreme jos nije sinhronizovano, server ce koristiti vreme prijema");
+    }
+}
+
+// Greska mreze ne sme da zaustavi uredjaj: merenje i alarm vec rade.
+static void network_start(void)
+{
+    esp_err_t err = wifi_manager_init();
+
+    if (err == ESP_OK) {
+        err = wifi_manager_start();
+    }
+
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi nije pokrenut (%s). Merenje i alarm rade bez mreze.",
+                 esp_err_to_name(err));
+        return;
+    }
+
+    ESP_LOGI(TAG, "Cekam Wi-Fi konekciju...");
+
+    bool connected = wifi_manager_wait_connected(15000) == ESP_OK;
+
+    if (connected) {
+        ESP_LOGI(TAG, "Wi-Fi je povezan.");
+    } else {
+        ESP_LOGW(TAG, "Wi-Fi jos nije povezan. Aplikacija nastavlja rad.");
+    }
+
+    time_init(connected);
+
+    err = mqtt_link_start();
+
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "MQTT nije pokrenut: %s", esp_err_to_name(err));
     }
 }
 
@@ -249,6 +304,9 @@ void app_main(void)
 
     ESP_LOGI(TAG, "NVS je inicijalizovan.");
 
+    setenv("TZ", CONFIG_TIMEZONE, 1);
+    tzset();
+
     // Pragovi iz NVS-a; pri prvom pokretanju upisuju se podrazumevane vrednosti.
     storage_load_settings(&settings);
     storage_save_settings(&settings);
@@ -257,24 +315,14 @@ void app_main(void)
 
     ESP_ERROR_CHECK(buzzer_init());
 
-    err = wifi_manager_init();
+    // Ekran nije neophodan: bez njega merenje i alarm rade dalje.
+    err = display_start();
 
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "WiFi nije inicijalizovan: %s", esp_err_to_name(err));
-        return;
+        ESP_LOGW(TAG, "Ekran nije pokrenut: %s", esp_err_to_name(err));
     }
 
-    ESP_ERROR_CHECK(wifi_manager_start());
-    ESP_LOGI(TAG, "Cekam Wi-Fi konekciju...");
-
-    if (wifi_manager_wait_connected(15000) == ESP_OK) {
-        ESP_LOGI(TAG, "Wi-Fi je povezan.");
-        time_init();
-    } else {
-        ESP_LOGW(TAG, "Wi-Fi jos nije povezan. Aplikacija nastavlja rad.");
-    }
-
-    ESP_ERROR_CHECK(mqtt_link_start());
+    display_update(&(display_state_t){.mode = DISPLAY_WARMUP});
 
     event_queue = xQueueCreate(16, sizeof(app_event_t));
     pir_queue = xQueueCreate(8, sizeof(pir_edge_t));
@@ -294,4 +342,6 @@ void app_main(void)
     }
 
     ESP_LOGI(TAG, "FreeRTOS zadaci su uspesno pokrenuti.");
+
+    network_start();
 }

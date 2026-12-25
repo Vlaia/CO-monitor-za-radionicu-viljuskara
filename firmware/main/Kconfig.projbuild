@@ -47,6 +47,73 @@ menu "CO monitor - pinovi"
         help
             Mora biti pin ADC1 (GPIO1-GPIO10 na ESP32-S3), jer ADC2 ne radi dok je WiFi ukljucen.
 
+    config EINK_SCK_GPIO
+        int "E-ink CLK - GPIO"
+        range 0 48
+        default 12
+
+    config EINK_MOSI_GPIO
+        int "E-ink DIN - GPIO"
+        range 0 48
+        default 11
+
+    config EINK_CS_GPIO
+        int "E-ink CS - GPIO"
+        range 0 48
+        default 10
+
+    config EINK_DC_GPIO
+        int "E-ink DC - GPIO"
+        range 0 48
+        default 9
+
+    config EINK_RST_GPIO
+        int "E-ink RST - GPIO"
+        range 0 48
+        default 8
+
+    config EINK_BUSY_GPIO
+        int "E-ink BUSY - GPIO"
+        range 0 48
+        default 7
+
+    config EINK_ROTATE_180
+        bool "E-ink: okreni sliku za 180 stepeni"
+        default n
+
+endmenu
+
+menu "CO monitor - ekran"
+
+    config DISPLAY_MIN_INTERVAL_S
+        int "Najmanji razmak osvezavanja kada se vrednost promeni (s)"
+        range 30 60
+        default 30
+        help
+            Promena nivoa (ok, upozorenje, alarm) i greska senzora se prikazuju
+            odmah, bez cekanja na ovaj razmak.
+
+    config DISPLAY_CHANGE_PPM
+        int "Primetna promena vrednosti (ppm)"
+        range 1 100
+        default 2
+        help
+            Manja promena ne osvezava ekran. Iznad 10 puta vece vrednosti vazi 10 %.
+
+    config DISPLAY_PARTIALS_PER_FULL
+        int "Broj parcijalnih osvezavanja pre punog"
+        range 1 20
+        default 5
+        help
+            Puno osvezavanje brise tragove koje ostavljaju parcijalna.
+
+    config DISPLAY_REFRESH_S
+        int "Osvezavanje bez primetne promene (s)"
+        range 60 3600
+        default 180
+        help
+            Obnavlja prikazano vreme merenja kada je vrednost mirna.
+
 endmenu
 
 menu "CO monitor - MQ-7 senzor"
@@ -90,5 +157,19 @@ menu "CO monitor - alarm"
         default 100
         help
             Pocetna vrednost praga. Cuva se u NVS-u i prezivljava restart.
+
+    config CO_WARN_PPM
+        int "Prag upozorenja (ppm)"
+        range 1 1000
+        default 35
+        help
+            Upozorenje se vidi na ekranu, bez zujalice. Treba da bude manji od praga alarma.
+
+    config CO_HYSTERESIS_PPM
+        int "Histereza pragova (ppm)"
+        range 0 100
+        default 5
+        help
+            Nivo se spusta tek kada vrednost padne ispod praga za ovoliko.
 
 endmenu

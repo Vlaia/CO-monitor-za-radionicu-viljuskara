@@ -17,9 +17,31 @@ Svi pinovi se mogu promeniti u `idf.py menuconfig` → **CO monitor - pinovi**. 
 | | DO | — | ne koristi se (prag se podešava u firmveru, ne potenciometrom) |
 | | GND | GND | |
 | Kondenzator 220 µF / 50 V | + / − | 5V / GND | uz VCC i GND modula; duža nožica je +, strana sa trakom je − |
-| E-ink 2.13" (2. faza) | SCK / MOSI / CS / DC / RST / BUSY | 12 / 11 / 10 / 9 / 8 / 7 | SPI, planirano |
+| E-ink ekran (Waveshare 2.13" e-Paper HAT+ V4) | VCC | 5V | HAT+ ima svoj regulator |
+| | GND | GND | |
+| | CLK / DIN / CS / DC / RST / BUSY | **GPIO12 / 11 / 10 / 9 / 8 / 7** | SPI, vidi ispod |
 
-Napajanje: USB-C 5 V na razvojnu ploču; 5V pin ploče napaja MQ-7 i PIR.
+Napajanje: USB-C 5 V na razvojnu ploču; 5V pin ploče napaja MQ-7, PIR i ekran.
+
+## E-ink ekran
+
+Rupe na HAT+ nisu obeležene. Ekran se okrene licem nadole, sa konektorom uz gornju ivicu; trakasti kabl je
+tada desno, i rupe se broje zdesna nalevo.
+
+| Signal | Red i rupa | Pin na konektoru | ESP32-S3 |
+|---|---|---|---|
+| VCC | gornji, 1. | 2 | 5V |
+| GND | gornji, 3. | 6 | GND |
+| BUSY | gornji, 9. | 18 | GPIO7 |
+| DC | gornji, 11. | 22 | GPIO9 |
+| CS | gornji, 12. | 24 | GPIO10 |
+| RST | donji, 6. | 11 | GPIO8 |
+| DIN | donji, 10. | 19 | GPIO11 |
+| CLK | donji, 12. | 23 | GPIO12 |
+
+- PWR (gornji red, 6. rupa) ostaje prazan.
+- Prekidač BS na poleđini mora biti na 0 (4-line SPI).
+- Žice menjati samo dok je USB izvučen.
 
 ## Delitelj napona za MQ-7
 
