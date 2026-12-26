@@ -24,6 +24,10 @@ typedef enum
 void buzzer_set_alarm(buzzer_alarm_t source, bool active);
 bool buzzer_alarm_active(void);
 
+// Utisava alarme koji trenutno sviraju na CONFIG_CO_MUTE_S sekundi. Alarm i dalje
+// traje (ekran i server), a svaki novi alarm se ponovo cuje. Bez alarma ne radi nista.
+void buzzer_mute(void);
+
 // Kratki pisak `count` puta (npr. na promenu rezima). Ne blokira.
 void buzzer_chirp(uint8_t count);
 

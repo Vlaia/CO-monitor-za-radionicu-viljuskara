@@ -1,0 +1,5 @@
+# Dodatak za probni firmver. Ne koristiti u radionici.
+CONFIG_CO_TEST_MODE=y
+CONFIG_DEVICE_ID="proba1"
+CONFIG_CO_HYSTERESIS_PPM=10
+CONFIG_CO_MUTE_S=20

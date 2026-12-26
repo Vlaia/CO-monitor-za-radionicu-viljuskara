@@ -68,6 +68,10 @@ static void draw(const display_state_t *s)
         eink_text(184, 38, "CUVANJE", EINK_FONT_16);
     }
 
+#ifdef CONFIG_CO_TEST_MODE
+    eink_text(200, 86, "PROBA", EINK_FONT_16);
+#endif
+
     switch (s->mode) {
     case DISPLAY_WARMUP:
         eink_text(MARGIN_X, 8, "CO monitor", EINK_FONT_24);

@@ -16,6 +16,8 @@ static const char *TAG = "MQTT";
 static esp_mqtt_client_handle_t client = NULL;
 static volatile bool connected = false;
 static const char *volatile device_mode = "";
+static volatile uint16_t limit_warn = 0;
+static volatile uint16_t limit_alarm = 0;
 static mqtt_command_cb_t command_handler = NULL;
 
 static char status_topic[TOPIC_MAX_LEN];
@@ -38,10 +40,12 @@ static void publish_online_status(void)
         snprintf(ip, sizeof(ip), IPSTR, IP2STR(&ip_info.ip));
     }
 
-    char payload[128];
+    char payload[192];
     int len = snprintf(payload, sizeof(payload),
-                       "{\"online\":true,\"fw\":\"%s\",\"ip\":\"%s\",\"mode\":\"%s\"}",
-                       esp_app_get_description()->version, ip, device_mode);
+                       "{\"online\":true,\"fw\":\"%s\",\"ip\":\"%s\",\"mode\":\"%s\","
+                       "\"warn\":%u,\"alarm\":%u}",
+                       esp_app_get_description()->version, ip, device_mode,
+                       (unsigned)limit_warn, (unsigned)limit_alarm);
 
     esp_mqtt_client_publish(client, status_topic, payload, len, 1, 1);
 }
@@ -77,7 +81,7 @@ static void handle_command(const esp_mqtt_event_t *event)
     memcpy(value, event->data, event->data_len);
     value[event->data_len] = '\0';
 
-    command_handler(name, value);
+    command_handler(name, value, event->retain);
 }
 
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
@@ -159,6 +163,16 @@ void mqtt_link_set_command_handler(mqtt_command_cb_t handler)
 void mqtt_link_set_mode(const char *mode)
 {
     device_mode = mode;
+
+    if (connected) {
+        publish_online_status();
+    }
+}
+
+void mqtt_link_set_limits(uint16_t warn_ppm, uint16_t alarm_ppm)
+{
+    limit_warn = warn_ppm;
+    limit_alarm = alarm_ppm;
 
     if (connected) {
         publish_online_status();

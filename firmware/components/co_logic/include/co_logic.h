@@ -25,7 +25,12 @@ typedef struct
 
 void co_logic_init(co_logic_t *logic, uint16_t warn_ppm, uint16_t alarm_ppm,
                    uint16_t hysteresis_ppm);
-void co_logic_set_alarm_ppm(co_logic_t *logic, uint16_t alarm_ppm);
+void co_logic_set_limits(co_logic_t *logic, uint16_t warn_ppm, uint16_t alarm_ppm);
+
+// Pragovi koje uredjaj prihvata: MQ-7 meri od 20 ppm, a alarm iznad 200 ppm bi kasnio.
+#define CO_LIMIT_MIN_PPM 20
+#define CO_LIMIT_MAX_PPM 200
+bool co_logic_limits_ok(uint32_t warn_ppm, uint32_t alarm_ppm);
 
 // Obradjuje novo merenje; vraca true ako se nivo promenio.
 bool co_logic_update(co_logic_t *logic, float ppm);

@@ -11,9 +11,16 @@ void co_logic_init(co_logic_t *logic, uint16_t warn_ppm, uint16_t alarm_ppm,
     logic->level = CO_LEVEL_OK;
 }
 
-void co_logic_set_alarm_ppm(co_logic_t *logic, uint16_t alarm_ppm)
+void co_logic_set_limits(co_logic_t *logic, uint16_t warn_ppm, uint16_t alarm_ppm)
 {
+    logic->warn_ppm = warn_ppm;
     logic->alarm_ppm = alarm_ppm;
+}
+
+bool co_logic_limits_ok(uint32_t warn_ppm, uint32_t alarm_ppm)
+{
+    return warn_ppm >= CO_LIMIT_MIN_PPM && warn_ppm < alarm_ppm &&
+           alarm_ppm <= CO_LIMIT_MAX_PPM;
 }
 
 // Da li je nivo sa datim pragom aktivan, ako je do sada bio (active) ili nije.

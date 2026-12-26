@@ -20,6 +20,7 @@ typedef struct
 
 typedef struct
 {
+    uint16_t co_warn_ppm;  // prag upozorenja za CO
     uint16_t co_alarm_ppm; // prag alarma za CO
     uint32_t mq7_r0_ohm;   // kalibracija MQ-7 senzora
     bool guard_mode;       // rezim cuvanja (false = radno vreme)

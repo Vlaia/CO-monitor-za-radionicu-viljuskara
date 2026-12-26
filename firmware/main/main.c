@@ -49,13 +49,27 @@ typedef struct
 static QueueHandle_t event_queue = NULL;
 static QueueHandle_t pir_queue = NULL;
 
+typedef struct
+{
+    uint16_t warn_ppm;
+    uint16_t alarm_ppm;
+} co_limits_t;
+
+// Red duzine 1: MQTT task ostavlja nove pragove, co_task ih uzima pre merenja.
+static QueueHandle_t limits_queue = NULL;
+
 static device_settings_t settings = {
+    .co_warn_ppm = CONFIG_CO_WARN_PPM,
     .co_alarm_ppm = CONFIG_CO_ALARM_PPM,
     .mq7_r0_ohm = CONFIG_MQ7_R0_OHM,
 };
 
 // Rezim rada zadaje server (MQTT task), a citaju ga taskovi senzora.
 static volatile bool guard_mode = false;
+
+#ifdef CONFIG_CO_TEST_MODE
+static volatile float test_ppm = -1.0f; // manje od 0 = pravo merenje
+#endif
 
 static const char *mode_name(bool guard)
 {
@@ -79,6 +93,12 @@ static void post_event(const app_event_t *ev, TickType_t wait)
 
 static void measure_co(co_logic_t *logic)
 {
+    co_limits_t limits;
+
+    if (xQueueReceive(limits_queue, &limits, 0) == pdTRUE) {
+        co_logic_set_limits(logic, limits.warn_ppm, limits.alarm_ppm);
+    }
+
     mq7_reading_t reading;
     esp_err_t err = mq7_read(&reading);
 
@@ -94,6 +114,13 @@ static void measure_co(co_logic_t *logic)
         display_update(&error_state);
         return;
     }
+
+#ifdef CONFIG_CO_TEST_MODE
+    if (test_ppm >= 0.0f) {
+        reading.ppm = test_ppm;
+        ESP_LOGW(TAG, "PROBA: lazna vrednost, nije merenje");
+    }
+#endif
 
     ESP_LOGI(TAG, "CO: %.1f ppm (AOUT %d mV, Rs %.0f ohm)",
              (double)reading.ppm, reading.sensor_mv, (double)reading.rs_ohm);
@@ -150,7 +177,7 @@ static void co_task(void *pvParameters)
     (void)pvParameters;
 
     co_logic_t logic;
-    co_logic_init(&logic, CONFIG_CO_WARN_PPM, settings.co_alarm_ppm, CONFIG_CO_HYSTERESIS_PPM);
+    co_logic_init(&logic, settings.co_warn_ppm, settings.co_alarm_ppm, CONFIG_CO_HYSTERESIS_PPM);
 
     const TickType_t sample_period = pdMS_TO_TICKS(CONFIG_MQ7_SAMPLE_PERIOD_MS);
 
@@ -216,32 +243,90 @@ static void pir_task(void *pvParameters)
 
 // ---------------------------------------------------------------- komande
 
-// Komanda je retained, pa stize i posle svakog povezivanja; tada nema promene.
-static void on_command(const char *name, const char *value)
+// Rezim i pragovi su retained, pa stizu i posle svakog povezivanja; tada nema promene.
+
+static void save_settings(void)
 {
-    bool guard = strcmp(value, mode_name(true)) == 0;
-
-    if (strcmp(name, "rezim") != 0 || (!guard && strcmp(value, mode_name(false)) != 0)) {
-        ESP_LOGW(TAG, "Nepoznata komanda %s = %s", name, value);
-        return;
-    }
-
-    if (guard == guard_mode) {
-        return;
-    }
-
-    guard_mode = guard;
-    ESP_LOGI(TAG, "Rezim rada: %s", mode_name(guard));
-
-    settings.guard_mode = guard;
     esp_err_t err = storage_save_settings(&settings);
 
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "Rezim nije sacuvan u NVS: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "Podesavanja nisu sacuvana u NVS: %s", esp_err_to_name(err));
+    }
+}
+
+// cmd/rezim: "radno" ili "cuvanje"
+static bool command_mode(const char *value)
+{
+    bool guard = strcmp(value, mode_name(true)) == 0;
+
+    if (!guard && strcmp(value, mode_name(false)) != 0) {
+        return false;
     }
 
-    buzzer_chirp(guard ? 1 : 2);
-    mqtt_link_set_mode(mode_name(guard));
+    if (guard != guard_mode) {
+        guard_mode = guard;
+        ESP_LOGI(TAG, "Rezim rada: %s", mode_name(guard));
+
+        settings.guard_mode = guard;
+        save_settings();
+
+        buzzer_chirp(guard ? 1 : 2);
+        mqtt_link_set_mode(mode_name(guard));
+    }
+
+    return true;
+}
+
+// cmd/prag: "<upozorenje>/<alarm>" u ppm, npr. "35/100"
+static bool command_limits(const char *value)
+{
+    unsigned warn, alarm;
+    char extra;
+
+    if (sscanf(value, "%u/%u%c", &warn, &alarm, &extra) != 2 || !co_logic_limits_ok(warn, alarm)) {
+        return false;
+    }
+
+    if (warn != settings.co_warn_ppm || alarm != settings.co_alarm_ppm) {
+        settings.co_warn_ppm = warn;
+        settings.co_alarm_ppm = alarm;
+        save_settings();
+
+        co_limits_t limits = {.warn_ppm = warn, .alarm_ppm = alarm};
+        xQueueOverwrite(limits_queue, &limits);
+        ESP_LOGI(TAG, "Pragovi: %u / %u ppm", warn, alarm);
+
+        mqtt_link_set_limits(warn, alarm);
+    }
+
+    return true;
+}
+
+static void on_command(const char *name, const char *value, bool retained)
+{
+    bool ok = false;
+
+    if (strcmp(name, "rezim") == 0) {
+        ok = command_mode(value);
+    } else if (strcmp(name, "prag") == 0) {
+        ok = command_limits(value);
+    } else if (strcmp(name, "utisaj") == 0) {
+        // Stara (retained) poruka ne sme da utisa alarm posle ponovnog povezivanja.
+        if (!retained) {
+            buzzer_mute();
+        }
+        ok = true;
+    }
+#ifdef CONFIG_CO_TEST_MODE
+    else if (strcmp(name, "proba") == 0) {
+        test_ppm = strcmp(value, "kraj") == 0 ? -1.0f : strtof(value, NULL);
+        ok = true;
+    }
+#endif
+
+    if (!ok) {
+        ESP_LOGW(TAG, "Odbijena komanda %s = %s", name, value);
+    }
 }
 
 // ---------------------------------------------------------------- telemetrija
@@ -375,11 +460,19 @@ void app_main(void)
 
     // Pragovi iz NVS-a; pri prvom pokretanju upisuju se podrazumevane vrednosti.
     storage_load_settings(&settings);
+
+    if (!co_logic_limits_ok(settings.co_warn_ppm, settings.co_alarm_ppm)) {
+        ESP_LOGW(TAG, "Pragovi u NVS-u nisu ispravni, vracam podrazumevane");
+        settings.co_warn_ppm = CONFIG_CO_WARN_PPM;
+        settings.co_alarm_ppm = CONFIG_CO_ALARM_PPM;
+    }
+
     storage_save_settings(&settings);
     guard_mode = settings.guard_mode;
     mqtt_link_set_mode(mode_name(guard_mode));
-    ESP_LOGI(TAG, "Prag alarma: %u ppm, R0: %lu ohm, rezim: %s",
-             settings.co_alarm_ppm, (unsigned long)settings.mq7_r0_ohm, mode_name(guard_mode));
+    mqtt_link_set_limits(settings.co_warn_ppm, settings.co_alarm_ppm);
+    ESP_LOGI(TAG, "Pragovi: %u / %u ppm, R0: %lu ohm, rezim: %s",
+             settings.co_warn_ppm, settings.co_alarm_ppm, (unsigned long)settings.mq7_r0_ohm, mode_name(guard_mode));
 
     ESP_ERROR_CHECK(buzzer_init());
 
@@ -394,8 +487,9 @@ void app_main(void)
 
     event_queue = xQueueCreate(16, sizeof(app_event_t));
     pir_queue = xQueueCreate(8, sizeof(pir_edge_t));
+    limits_queue = xQueueCreate(1, sizeof(co_limits_t));
 
-    if (event_queue == NULL || pir_queue == NULL) {
+    if (event_queue == NULL || pir_queue == NULL || limits_queue == NULL) {
         ESP_LOGE(TAG, "Ne mogu da kreiram redove.");
         return;
     }

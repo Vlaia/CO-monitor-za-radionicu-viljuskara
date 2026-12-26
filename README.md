@@ -71,8 +71,10 @@ dok sat nije sinhronizovan, pa backend koristi vreme prijema.
 | `radiona/<id>/co` | uređaj → server | periodično (QoS 0) | `{"ppm":12.3,"mv":812,"ts":1731430000}` |
 | `radiona/<id>/pokret` | uređaj → server | na događaj (QoS 1) | `{"motion":true,"ts":1731430000}` |
 | `radiona/<id>/alarm` | uređaj → server | na događaj (QoS 1) | `{"source":"co","active":true,"ppm":120.4,"ts":1731430000}` |
-| `radiona/<id>/status` | uređaj → server | na povezivanje, retained | `{"online":true,"fw":"0.1.0","ip":"192.168.1.50","mode":"radno"}`; broker šalje `{"online":false}` kad uređaj nestane |
+| `radiona/<id>/status` | uređaj → server | na povezivanje, retained | `{"online":true,"fw":"0.1.0","ip":"192.168.1.50","mode":"radno","warn":35,"alarm":100}`; broker šalje `{"online":false}` kad uređaj nestane |
 | `radiona/<id>/cmd/rezim` | server → uređaj | izbor na web panelu, retained | `radno` ili `cuvanje` |
+| `radiona/<id>/cmd/prag` | server → uređaj | promena pragova, retained | `35/100` (upozorenje/alarm, 20 do 200 ppm) |
+| `radiona/<id>/cmd/utisaj` | server → uređaj | utišavanje, nikad retained | `1` |
 
 ## Pokretanje
 

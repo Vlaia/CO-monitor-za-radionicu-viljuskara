@@ -22,11 +22,14 @@
 #define MOTION_BEEP_MS 150
 #define CHIRP_ON_MS  120
 #define CHIRP_OFF_MS 120
+#define MUTE_TICKS   pdMS_TO_TICKS(CONFIG_CO_MUTE_S * 1000)
 
 static const char *TAG = "BUZZER";
 
 static TaskHandle_t buzzer_task_handle = NULL;
 static atomic_uint active_alarms = 0; // zbir buzzer_alarm_t
+static atomic_uint muted_alarms = 0;  // utisani, a jos traju
+static volatile TickType_t muted_at = 0;
 static volatile uint8_t chirps_pending = 0;
 
 static void buzzer_task(void *pvParameters)
@@ -35,7 +38,23 @@ static void buzzer_task(void *pvParameters)
 
     while (1)
     {
-        unsigned alarms = atomic_load(&active_alarms);
+        TickType_t wait = portMAX_DELAY;
+
+        if (atomic_load(&muted_alarms) != 0)
+        {
+            TickType_t elapsed = xTaskGetTickCount() - muted_at;
+
+            if (elapsed >= MUTE_TICKS)
+            {
+                atomic_store(&muted_alarms, 0); // isteklo, alarm se opet cuje
+            }
+            else
+            {
+                wait = MUTE_TICKS - elapsed;
+            }
+        }
+
+        unsigned alarms = atomic_load(&active_alarms) & ~atomic_load(&muted_alarms);
 
         if (alarms != 0)
         {
@@ -57,8 +76,8 @@ static void buzzer_task(void *pvParameters)
         else
         {
             gpio_set_level(BUZZER_GPIO, LEVEL_OFF);
-            // Ceka dok neko ne zatrazi zvuk.
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            // Ceka dok neko ne zatrazi zvuk ili dok ne istekne utisavanje.
+            ulTaskNotifyTake(pdTRUE, wait);
         }
     }
 }
@@ -119,8 +138,28 @@ void buzzer_set_alarm(buzzer_alarm_t source, bool active)
         return;
     }
 
+    // Utisavanje vazi samo za alarm koji je tada svirao, ne i za sledeci.
+    atomic_fetch_and(&muted_alarms, ~(unsigned)source);
+
     ESP_LOGI(TAG, "Alarm zujalice (%s): %s", source == BUZZER_ALARM_CO ? "CO" : "pokret",
              active ? "UKLJUCEN" : "iskljucen");
+
+    if (buzzer_task_handle != NULL) {
+        xTaskNotifyGive(buzzer_task_handle);
+    }
+}
+
+void buzzer_mute(void)
+{
+    unsigned alarms = atomic_load(&active_alarms);
+
+    if (alarms == 0) {
+        return;
+    }
+
+    muted_at = xTaskGetTickCount();
+    atomic_store(&muted_alarms, alarms);
+    ESP_LOGW(TAG, "Zujalica utisana na %d s, alarm i dalje traje", CONFIG_CO_MUTE_S);
 
     if (buzzer_task_handle != NULL) {
         xTaskNotifyGive(buzzer_task_handle);

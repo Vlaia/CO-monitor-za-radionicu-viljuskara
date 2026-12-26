@@ -9,6 +9,7 @@
 #include "sdkconfig.h"
 
 #define MQ7_SUPPLY_MV     5000.0f // napajanje modula (VC)
+#define MQ7_MIN_AOUT_MV   20      // ispod ovoga zica AO verovatno nije povezana
 #define MQ7_ADC_SAMPLES   16
 
 // Kriva iz datasheet-a MQ-7 (CO), aproksimirana sa ppm = A * (Rs/R0)^B.
@@ -131,6 +132,11 @@ esp_err_t mq7_read(mq7_reading_t *out)
 
     out->adc_mv = sum_mv / MQ7_ADC_SAMPLES;
     out->sensor_mv = out->adc_mv * CONFIG_MQ7_DIVIDER_RATIO_X1000 / 1000;
+
+    if (out->sensor_mv < MQ7_MIN_AOUT_MV) {
+        ESP_LOGW(TAG, "AOUT %d mV: MQ-7 nije povezan", out->sensor_mv);
+        return ESP_ERR_INVALID_RESPONSE;
+    }
 
     // Modul: VC -- Rs -- AOUT -- RL -- GND  =>  Rs = RL * (VC - Vout) / Vout
     float vout = (float)out->sensor_mv;

@@ -168,9 +168,22 @@ menu "CO monitor - alarm"
     config CO_HYSTERESIS_PPM
         int "Histereza pragova (ppm)"
         range 0 100
-        default 5
+        default 10
         help
             Nivo se spusta tek kada vrednost padne ispod praga za ovoliko.
+
+    config CO_MUTE_S
+        int "Trajanje utisavanja alarma (s)"
+        range 10 900
+        default 300
+        help
+            Posle ovog vremena zujalica se opet cuje ako alarm jos traje.
+
+    config CO_TEST_MODE
+        bool "PROBA: lazna vrednost CO preko komande cmd/proba"
+        default n
+        help
+            Samo za probu alarma. Nikad ne ukljucivati u firmveru koji ide u radionicu.
 
 endmenu
 

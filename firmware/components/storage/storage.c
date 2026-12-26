@@ -11,6 +11,7 @@
 
 #define KEY_SSID     "ssid"
 #define KEY_PASSWORD "pass"
+#define KEY_WARN     "co_warn"
 #define KEY_ALARM    "co_alarm"
 #define KEY_R0       "mq7_r0"
 #define KEY_GUARD    "guard"
@@ -146,6 +147,11 @@ esp_err_t storage_load_settings(device_settings_t *settings)
     uint16_t u16;
     uint32_t u32;
 
+    if (nvs_get_u16(handle, KEY_WARN, &u16) == ESP_OK)
+    {
+        settings->co_warn_ppm = u16;
+    }
+
     if (nvs_get_u16(handle, KEY_ALARM, &u16) == ESP_OK)
     {
         settings->co_alarm_ppm = u16;
@@ -181,7 +187,12 @@ esp_err_t storage_save_settings(const device_settings_t *settings)
         return err;
     }
 
-    err = nvs_set_u16(handle, KEY_ALARM, settings->co_alarm_ppm);
+    err = nvs_set_u16(handle, KEY_WARN, settings->co_warn_ppm);
+
+    if (err == ESP_OK)
+    {
+        err = nvs_set_u16(handle, KEY_ALARM, settings->co_alarm_ppm);
+    }
 
     if (err == ESP_OK)
     {
