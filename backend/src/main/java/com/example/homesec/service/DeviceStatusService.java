@@ -12,15 +12,19 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class DeviceStatusService {
 
-    public record DeviceStatus(boolean online, String fw, String ip, String mode) {
+    public record DeviceStatus(boolean online, String fw, String ip, String mode,
+                               Integer warnPpm, Integer alarmPpm) {
     }
 
     private final Map<String, DeviceStatus> statuses = new ConcurrentHashMap<>();
 
-    public void update(String deviceId, boolean online, String fw, String ip, String mode) {
-        // Poruka "offline" (salje je broker) nema rezim, pa ostaje poslednji poznati.
+    public void update(String deviceId, boolean online, String fw, String ip, String mode,
+                       Integer warnPpm, Integer alarmPpm) {
+        // Poruka "offline" (salje je broker) nema rezim i pragove, pa ostaju poslednji poznati.
         statuses.compute(deviceId, (id, old) -> new DeviceStatus(online, fw, ip,
-                mode == null && old != null ? old.mode() : mode));
+                mode == null && old != null ? old.mode() : mode,
+                warnPpm == null && old != null ? old.warnPpm() : warnPpm,
+                alarmPpm == null && old != null ? old.alarmPpm() : alarmPpm));
     }
 
     /** null ako se uredjaj jos nije javio. */

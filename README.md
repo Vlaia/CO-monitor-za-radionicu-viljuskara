@@ -87,7 +87,7 @@ docker compose up -d --build
 ```
 
 Pokreće TimescaleDB (port 5432), Mosquitto (port 1883) i backend (port 9091). Web panel je na
-<http://localhost:9091>: trenutna vrednost i nivo, grafikon za izabrani period, alarmi i pokreti.
+<http://localhost:9091>: trenutna vrednost i nivo, utišavanje alarma, izbor režima i pragova, grafikon za izabrani period, alarmi i pokreti.
  Tabele pravi backend pri prvom pokretanju,
 a `sensor_telemetry` automatski pretvara u hypertable.
 
@@ -104,6 +104,8 @@ Backend radi na portu 9091. Pregled sačuvanih podataka:
 
 - `GET /device/radiona1/stanje`: veza, poslednje merenje, da li je alarm uključen
 - `PUT /device/radiona1/rezim` sa telom `{"mode":"cuvanje"}`: promena režima rada
+- `PUT /device/radiona1/prag` sa telom `{"warnPpm":35,"alarmPpm":100}`: promena pragova (20 do 200 ppm)
+- `POST /device/radiona1/utisaj`: utišava zujalicu dok alarm traje; 409 ako uređaj nije na mreži
 - `GET /device/radiona1/co?minutes=60`: merenja CO
 - `GET /device/radiona1/co/pregled?minutes=1440`: prosek i maksimum CO po intervalima (`time_bucket`)
 - `GET /device/radiona1/pokret?hours=24`: pokreti
@@ -153,7 +155,7 @@ Vidi [docs/povezivanje.md](docs/povezivanje.md).
 
 - [x] e-ink displej, dva režima rada (radno vreme / čuvanje), pragovi sa histerezom
 - [x] web panel i promena režima sa servera
-- [ ] komande sa servera: pragovi, utišavanje alarma
+- [x] komande sa servera: pragovi, utišavanje alarma
 - [ ] dnevni pregled zagađenja, notifikacije
 - [ ] 3D štampana kutija i probni rad u radionici
 - [ ] završna dokumentacija

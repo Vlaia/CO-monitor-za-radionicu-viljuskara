@@ -108,10 +108,10 @@ public class MqttSubscriber implements MqttCallbackExtended, DisposableBean {
     }
 
     /**
-     * Salje komandu na &lt;prefiks&gt;/&lt;id&gt;/cmd/&lt;name&gt;. Poruka je retained, pa je uredjaj dobija
-     * i ako se poveze kasnije. Vraca false ako broker nije dostupan.
+     * Salje komandu na &lt;prefiks&gt;/&lt;id&gt;/cmd/&lt;name&gt;. Retained poruku uredjaj dobija
+     * i ako se poveze kasnije, pa se tako salju samo podesavanja, a ne jednokratne radnje. Vraca false ako broker nije dostupan.
      */
-    public boolean sendCommand(String deviceId, String name, String value) {
+    public boolean sendCommand(String deviceId, String name, String value, boolean retained) {
         MqttClient current = client;
 
         if (current == null || !current.isConnected()) {
@@ -120,7 +120,7 @@ public class MqttSubscriber implements MqttCallbackExtended, DisposableBean {
 
         try {
             current.publish(properties.topicPrefix() + "/" + deviceId + "/cmd/" + name,
-                    value.getBytes(StandardCharsets.UTF_8), 1, true);
+                    value.getBytes(StandardCharsets.UTF_8), 1, retained);
             log.info("[{}] Komanda {} = {}", deviceId, name, value);
             return true;
         } catch (MqttException e) {

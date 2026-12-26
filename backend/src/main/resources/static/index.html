@@ -26,6 +26,10 @@
         <p id="measured" class="muted">Učitavanje…</p>
       </div>
       <p id="level" class="level" role="status"></p>
+      <div id="mute-box" class="mute buttons" hidden>
+        <button type="button" id="mute">Utišaj zujalicu</button>
+        <p id="mute-note" class="muted" role="status"></p>
+      </div>
     </section>
 
     <section class="card mode">
@@ -37,6 +41,18 @@
         <button type="button" data-mode="radno">Radno vreme</button>
         <button type="button" data-mode="cuvanje">Čuvanje</button>
       </div>
+    </section>
+
+    <section class="card mode">
+      <div>
+        <h2>Pragovi za CO</h2>
+        <p id="limits-note" class="muted" role="status"></p>
+      </div>
+      <form class="buttons limits" id="limits">
+        <label>Upozorenje <input type="number" id="warn" min="20" max="199" step="1" required> ppm</label>
+        <label>Alarm <input type="number" id="alarm" min="21" max="200" step="1" required> ppm</label>
+        <button type="submit">Sačuvaj</button>
+      </form>
     </section>
 
     <div class="buttons filters" id="periods" role="group" aria-label="Period">

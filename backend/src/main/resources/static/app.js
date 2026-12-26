@@ -27,6 +27,15 @@ const clock = (d, seconds) => d.toLocaleTimeString('sr-Latn', { timeZone: ZONE, 
 const day = (d) => d.toLocaleDateString('sr-Latn', { timeZone: ZONE, day: 'numeric', month: 'numeric' }).replaceAll(' ', '');
 const dateTime = (d) => `${day(d)} ${clock(d, true)}`;
 
+async function send(method, path, body) {
+  const response = await fetch(API + path, {
+    method,
+    headers: body && { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+}
+
 async function getJson(path) {
   const response = await fetch(API + path);
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
@@ -86,6 +95,8 @@ function showState(state) {
   $('measured').textContent = state.lastCo ? `Izmereno ${dateTime(new Date(state.lastCo.time))}` : 'Uređaj još nije poslao merenje.';
 
   showMode(state);
+  showLimits(state);
+  showMute(state);
 
   const connection = state.online == null ? 'nije se javio' : state.online ? 'na mreži' : 'van mreže';
   $('device').textContent = [`Uređaj ${DEVICE}: ${connection}`, state.online && state.ip, state.online && state.fw && `firmver ${state.fw}`]
@@ -101,18 +112,22 @@ const MODE_NOTES = {
   cuvanje: 'Pokret uključuje zujalicu i alarm. Posle uključenja imaš 30 s da izađeš.',
 };
 
-const MODE_WAIT_MS = 30000;
+const CONFIRM_WAIT_MS = 30000;
 let requestedMode = null; // poslato uredjaju, a jos nije potvrdjeno
 let requestedAt = 0;
+
+function waitNote(state, since) {
+  return state.online && Date.now() - since < CONFIRM_WAIT_MS
+    ? 'Čeka se potvrda uređaja…'
+    : 'Uređaj nije potvrdio promenu. Primeniće je kad se poveže.';
+}
 
 function showMode(state) {
   if (state.mode === requestedMode) requestedMode = null;
 
   let note = MODE_NOTES[state.mode] || 'Uređaj još nije javio režim.';
   if (requestedMode) {
-    note = state.online && Date.now() - requestedAt < MODE_WAIT_MS
-      ? 'Čeka se potvrda uređaja…'
-      : 'Uređaj nije potvrdio promenu. Primeniće je kad se poveže.';
+    note = waitNote(state, requestedAt);
   }
   if ($('mode-note').textContent !== note) $('mode-note').textContent = note;
 
@@ -125,12 +140,7 @@ async function requestMode(mode) {
   const buttons = document.querySelectorAll('#modes button');
   buttons.forEach((b) => { b.disabled = true; });
   try {
-    const response = await fetch(`${API}/rezim`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode }),
-    });
-    if (!response.ok) throw new Error(`rezim: HTTP ${response.status}`);
+    await send('PUT', '/rezim', { mode });
     requestedMode = mode;
     requestedAt = Date.now();
     $('mode-note').textContent = 'Čeka se potvrda uređaja…';
@@ -145,6 +155,72 @@ async function requestMode(mode) {
 for (const button of document.querySelectorAll('#modes button')) {
   button.addEventListener('click', () => requestMode(button.dataset.mode));
 }
+
+// ---------------------------------------------------------------- pragovi
+
+let requestedLimits = null; // poslato uredjaju, a jos nije potvrdjeno
+let limitsAt = 0;
+let limitsEdited = false;   // osvezavanje ne sme da obrise ono sto se upravo kuca
+
+function showLimits(state) {
+  if (requestedLimits && requestedLimits.warnPpm === state.warnPpm && requestedLimits.alarmPpm === state.alarmPpm) requestedLimits = null;
+
+  const note = requestedLimits ? waitNote(state, limitsAt) : `Sada važi: upozorenje ${state.warnPpm}, alarm ${state.alarmPpm} ppm.`;
+  if ($('limits-note').textContent !== note) $('limits-note').textContent = note;
+
+  if (!limitsEdited && !requestedLimits) {
+    $('warn').value = state.warnPpm;
+    $('alarm').value = state.alarmPpm;
+  }
+}
+
+function checkLimits() {
+  const wrong = $('warn').value !== '' && $('alarm').value !== '' && Number($('warn').value) >= Number($('alarm').value);
+  $('alarm').setCustomValidity(wrong ? 'Prag alarma mora da bude veći od praga upozorenja.' : '');
+}
+
+$('limits').addEventListener('input', () => { limitsEdited = true; checkLimits(); });
+
+$('limits').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = $('limits').querySelector('button');
+  const wanted = { warnPpm: Number($('warn').value), alarmPpm: Number($('alarm').value) };
+  button.disabled = true;
+  try {
+    await send('PUT', '/prag', wanted);
+    requestedLimits = wanted;
+    limitsAt = Date.now();
+    limitsEdited = false;
+    $('limits-note').textContent = 'Čeka se potvrda uređaja…';
+    setTimeout(refresh, 1000);
+  } catch (error) {
+    console.error(error);
+    $('limits-note').textContent = 'Pragovi nisu promenjeni: server ili broker nije dostupan.';
+  }
+  button.disabled = false;
+});
+
+// ---------------------------------------------------------------- utisavanje
+
+function showMute(state) {
+  const active = state.alarmActive || state.motionAlarmActive;
+  if (!active) $('mute-note').textContent = '';
+  $('mute-box').hidden = !active;
+  $('mute').disabled = !state.online;
+}
+
+$('mute').addEventListener('click', async () => {
+  $('mute').disabled = true;
+  try {
+    await send('POST', '/utisaj');
+    // Uredjaj ne javlja da je utisan, pa se ne tvrdi vise od toga da je komanda poslata.
+    $('mute-note').textContent = `Komanda poslata u ${clock(new Date(), true)}. Alarm i dalje traje, a zujalica se posle nekoliko minuta opet čuje.`;
+  } catch (error) {
+    console.error(error);
+    $('mute-note').textContent = 'Zujalica nije utišana: uređaj, server ili broker nije dostupan.';
+  }
+  $('mute').disabled = false;
+});
 
 // ---------------------------------------------------------------- grafikon
 

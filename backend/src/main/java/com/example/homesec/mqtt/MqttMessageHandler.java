@@ -106,9 +106,11 @@ public class MqttMessageHandler {
     }
 
     private void handleStatus(String deviceId, StatusMessage msg) {
-        deviceStatusService.update(deviceId, Boolean.TRUE.equals(msg.online()), msg.fw(), msg.ip(), msg.mode());
-        log.info("[{}] Status: {} (fw {}, ip {}, rezim {})", deviceId,
-                Boolean.TRUE.equals(msg.online()) ? "online" : "offline", msg.fw(), msg.ip(), msg.mode());
+        deviceStatusService.update(deviceId, Boolean.TRUE.equals(msg.online()), msg.fw(), msg.ip(), msg.mode(),
+                msg.warn(), msg.alarm());
+        log.info("[{}] Status: {} (fw {}, ip {}, rezim {}, pragovi {}/{})", deviceId,
+                Boolean.TRUE.equals(msg.online()) ? "online" : "offline", msg.fw(), msg.ip(), msg.mode(),
+                msg.warn(), msg.alarm());
     }
 
     /** Uredjaj salje Unix vreme ako mu je sat sinhronizovan; inace se koristi vreme prijema. */
