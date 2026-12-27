@@ -31,6 +31,8 @@ public class DeviceController {
     private static final int LIMIT_MIN_PPM = 20;
     private static final int LIMIT_MAX_PPM = 200;
 
+    private static final int MAX_DAYS = 31;
+
     @Resource
     private MqttSubscriber mqttSubscriber;
 
@@ -88,6 +90,17 @@ public class DeviceController {
         return coOverviewService.overview(deviceId, minutes);
     }
 
+    /** Maksimum, prosek i vreme iznad trenutnog praga alarma, po danima. */
+    @GetMapping("/{deviceId}/co/dnevno")
+    public CoOverviewService.DailyOverview daily(@PathVariable String deviceId,
+                                                 @RequestParam(defaultValue = "7") int days) {
+        if (days < 1 || days > MAX_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Neispravan broj dana");
+        }
+
+        return coOverviewService.daily(deviceId, days, alarmPpm(deviceStatusService.find(deviceId)));
+    }
+
     @GetMapping("/{deviceId}/stanje")
     public DeviceState state(@PathVariable String deviceId) {
         DeviceStatusService.DeviceStatus status = deviceStatusService.find(deviceId);
@@ -105,7 +118,11 @@ public class DeviceController {
                 alarmEventService.isActive(deviceId, "co"),
                 alarmEventService.isActive(deviceId, "pokret"),
                 status != null && status.warnPpm() != null ? status.warnPpm() : coProperties.warnPpm(),
-                status != null && status.alarmPpm() != null ? status.alarmPpm() : coProperties.alarmPpm());
+                alarmPpm(status));
+    }
+
+    private int alarmPpm(DeviceStatusService.DeviceStatus status) {
+        return status != null && status.alarmPpm() != null ? status.alarmPpm() : coProperties.alarmPpm();
     }
 
     /** Salje komandu uredjaju; novi rezim se vidi u /stanje tek kad ga uredjaj potvrdi. */

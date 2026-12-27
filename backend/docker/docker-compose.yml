@@ -49,6 +49,9 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/iotdb
       MQTT_BROKERURL: tcp://mosquitto:1883
+      # Iz fajla .env pored ovog (vidi .env.example); prazno = bez obavestenja.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
 
     ports:
       - "9091:9091"

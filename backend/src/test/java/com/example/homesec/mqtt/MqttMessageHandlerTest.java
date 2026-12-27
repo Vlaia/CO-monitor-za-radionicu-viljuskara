@@ -4,6 +4,7 @@ import com.example.homesec.config.MqttProperties;
 import com.example.homesec.service.AlarmEventService;
 import com.example.homesec.service.DeviceStatusService;
 import com.example.homesec.service.SensorTelemetryService;
+import com.example.homesec.service.TelegramNotifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,6 +21,7 @@ class MqttMessageHandlerTest {
     private SensorTelemetryService telemetryService;
     private AlarmEventService alarmEventService;
     private DeviceStatusService deviceStatusService;
+    private TelegramNotifier telegramNotifier;
     private MqttMessageHandler handler;
 
     @BeforeEach
@@ -27,11 +29,13 @@ class MqttMessageHandlerTest {
         telemetryService = mock(SensorTelemetryService.class);
         alarmEventService = mock(AlarmEventService.class);
         deviceStatusService = new DeviceStatusService();
+        telegramNotifier = mock(TelegramNotifier.class);
         handler = new MqttMessageHandler(
                 JsonMapper.builder().build(),
                 telemetryService,
                 alarmEventService,
                 deviceStatusService,
+                telegramNotifier,
                 new MqttProperties("tcp://localhost:1883", "test", "radiona"));
     }
 
@@ -92,6 +96,27 @@ class MqttMessageHandlerTest {
         handler.handle("radiona/radiona1/alarm", json("{\"source\":\"pokret\",\"active\":true,\"ts\":1731430000}"));
 
         verify(alarmEventService).save(eq("radiona1"), eq("pokret"), eq(true), isNull(), any());
+    }
+
+    @Test
+    void notifiesOnceAboutCoAlarm() {
+        when(alarmEventService.save(any(), any(), anyBoolean(), any(), any())).thenReturn(true, false);
+        byte[] alarm = json("{\"source\":\"co\",\"active\":true,\"ppm\":120.0,\"ts\":1731430000}");
+
+        handler.handle("radiona/radiona1/alarm", alarm);
+        handler.handle("radiona/radiona1/alarm", alarm); // ista poruka jos jednom
+
+        verify(telegramNotifier, times(1)).coAlarm(eq("radiona1"), eq(true), eq(120.0f),
+                argThat(t -> t.toEpochSecond() == 1731430000L));
+    }
+
+    @Test
+    void doesNotNotifyAboutMotionAlarm() {
+        when(alarmEventService.save(any(), any(), anyBoolean(), any(), any())).thenReturn(true);
+
+        handler.handle("radiona/radiona1/alarm", json("{\"source\":\"pokret\",\"active\":true,\"ts\":1731430000}"));
+
+        verifyNoInteractions(telegramNotifier);
     }
 
     @Test

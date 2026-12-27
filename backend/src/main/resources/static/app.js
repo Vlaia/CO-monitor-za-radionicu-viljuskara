@@ -396,6 +396,27 @@ function showPeriod(overview, alarms, motions) {
   fillRows($('motion-rows'), moves.map(([a, b]) => [dateTime(a), b ? `${Math.max(1, Math.round((b - a) / 1000))} s` : '–']), 'Nema pokreta u ovom periodu.');
 }
 
+// ---------------------------------------------------------------- dnevni pregled
+
+const DAILY_REFRESH_MS = 60000; // cita merenja za 7 dana, pa ne ide na 5 s kao ostalo
+
+function duration(seconds) {
+  if (seconds < 60) return `${seconds} s`;
+  const m = Math.round(seconds / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+async function refreshDaily() {
+  try {
+    const { alarmPpm, days } = await getJson('/co/dnevno?days=7');
+    $('above-head').textContent = `Iznad praga od ${alarmPpm} ppm`;
+    // Datum je vec lokalni; podne po UTC-u je isti dan i u Beogradu.
+    fillRows($('daily-rows'), days.map((d) => [day(new Date(`${d.date}T12:00:00Z`)), number(d.max), number(d.avg), duration(d.aboveSeconds)]), 'Nema merenja u poslednjih 7 dana.');
+  } catch (error) {
+    console.error(error); // o nedostupnom serveru javlja refresh()
+  }
+}
+
 // ---------------------------------------------------------------- osvezavanje
 
 async function refresh() {
@@ -445,3 +466,5 @@ window.addEventListener('resize', () => { if (lastOverview) drawChart(); });
 
 selectPeriod(60);
 setInterval(() => { if (!loading) refresh(); }, REFRESH_MS);
+refreshDaily();
+setInterval(refreshDaily, DAILY_REFRESH_MS);

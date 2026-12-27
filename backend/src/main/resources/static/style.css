@@ -50,6 +50,9 @@ h3 { font-size: 14px; font-weight: 400; color: var(--ink-2); }
 
 .mode { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-top: 16px; }
 
+.daily { margin-top: 16px; }
+.daily th, .daily td { padding-right: 0; }
+
 .mute { flex-basis: 100%; align-items: center; }
 .limits { align-items: center; gap: 8px 16px; font-size: 14px; }
 .limits input { font: inherit; width: 72px; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 7px 8px; }

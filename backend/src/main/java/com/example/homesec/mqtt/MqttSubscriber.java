@@ -51,7 +51,8 @@ public class MqttSubscriber implements MqttCallbackExtended, DisposableBean {
 
         MqttConnectOptions options = new MqttConnectOptions();
         options.setAutomaticReconnect(true);
-        options.setCleanSession(true);
+        // Broker cuva alarme i pokrete (QoS 1) dok je server ugasen i isporucuje ih posle povezivanja.
+        options.setCleanSession(false);
         options.setConnectionTimeout(10);
         options.setKeepAliveInterval(30);
 
@@ -75,7 +76,7 @@ public class MqttSubscriber implements MqttCallbackExtended, DisposableBean {
     public void connectComplete(boolean reconnect, String serverURI) {
         log.info("{} na MQTT broker {}", reconnect ? "Ponovo povezan" : "Povezan", serverURI);
 
-        // Sa cleanSession=true pretplate se gube pri prekidu, pa se obnavljaju svaki put.
+        // Pretplate pamti broker, ali se obnavljaju svaki put za slucaj da je sesija na njemu izgubljena.
         try {
             for (String subtopic : SUBTOPICS) {
                 String filter = properties.topicPrefix() + "/+/" + subtopic;

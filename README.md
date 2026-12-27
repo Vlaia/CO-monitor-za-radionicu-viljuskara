@@ -87,9 +87,23 @@ docker compose up -d --build
 ```
 
 Pokreće TimescaleDB (port 5432), Mosquitto (port 1883) i backend (port 9091). Web panel je na
-<http://localhost:9091>: trenutna vrednost i nivo, utišavanje alarma, izbor režima i pragova, grafikon za izabrani period, alarmi i pokreti.
- Tabele pravi backend pri prvom pokretanju,
+<http://localhost:9091>: trenutna vrednost i nivo, utišavanje alarma, izbor režima i pragova, dnevni pregled,
+grafikon za izabrani period, alarmi i pokreti. Tabele pravi backend pri prvom pokretanju,
 a `sensor_telemetry` automatski pretvara u hypertable.
+
+#### Telegram obaveštenja (nije obavezno)
+
+Kad se CO alarm uključi i kad prestane, server šalje Telegram poruku. Token i chat id idu u fajl
+`backend/docker/.env`, koji se ne kači na git (primer je `.env.example`):
+
+1. U Telegramu preko **@BotFather** napraviti bota i poslati mu bilo koju poruku, jer bot ne sme da piše prvi.
+2. `cp .env.example .env` i u `.env` upisati `TELEGRAM_BOT_TOKEN`.
+3. Pročitati chat id i upisati ga kao `TELEGRAM_CHAT_ID`:
+   `(. ./.env; curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" | grep -o '"chat":{"id":[-0-9]*')`
+4. `docker compose up -d --build`
+
+Poruka se šalje iz posebne niti, najviše 3 pokušaja, pa spor Telegram ne zadržava prijem merenja.
+Bez tokena server radi isto, samo ne šalje obaveštenja.
 
 ### 2. Backend bez Docker-a (za razvoj)
 
@@ -100,7 +114,8 @@ Potrebna je Java 17 ili novija. Prvo `docker compose stop backend`, pa iz folder
 java -jar target/homesec-0.0.1-SNAPSHOT.jar
 ```
 
-Backend radi na portu 9091. Pregled sačuvanih podataka:
+Backend radi na portu 9091. Za Telegram obaveštenja promenljive `TELEGRAM_BOT_TOKEN` i `TELEGRAM_CHAT_ID` moraju da
+budu postavljene u okruženju pre pokretanja. Pregled sačuvanih podataka:
 
 - `GET /device/radiona1/stanje`: veza, poslednje merenje, da li je alarm uključen
 - `PUT /device/radiona1/rezim` sa telom `{"mode":"cuvanje"}`: promena režima rada
@@ -108,6 +123,7 @@ Backend radi na portu 9091. Pregled sačuvanih podataka:
 - `POST /device/radiona1/utisaj`: utišava zujalicu dok alarm traje; 409 ako uređaj nije na mreži
 - `GET /device/radiona1/co?minutes=60`: merenja CO
 - `GET /device/radiona1/co/pregled?minutes=1440`: prosek i maksimum CO po intervalima (`time_bucket`)
+- `GET /device/radiona1/co/dnevno?days=7`: maksimum, prosek i vreme iznad praga alarma po danima (najviše 31 dan)
 - `GET /device/radiona1/pokret?hours=24`: pokreti
 - `GET /device/radiona1/alarm?hours=24`: alarmi
 
@@ -156,6 +172,6 @@ Vidi [docs/povezivanje.md](docs/povezivanje.md).
 - [x] e-ink displej, dva režima rada (radno vreme / čuvanje), pragovi sa histerezom
 - [x] web panel i promena režima sa servera
 - [x] komande sa servera: pragovi, utišavanje alarma
-- [ ] dnevni pregled zagađenja, notifikacije
+- [x] dnevni pregled zagađenja, notifikacije (Telegram)
 - [ ] 3D štampana kutija i probni rad u radionici
 - [ ] završna dokumentacija

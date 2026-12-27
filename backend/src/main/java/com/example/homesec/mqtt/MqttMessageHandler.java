@@ -8,6 +8,7 @@ import com.example.homesec.mqtt.model.StatusMessage;
 import com.example.homesec.service.AlarmEventService;
 import com.example.homesec.service.DeviceStatusService;
 import com.example.homesec.service.SensorTelemetryService;
+import com.example.homesec.service.TelegramNotifier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -28,17 +29,20 @@ public class MqttMessageHandler {
     private final SensorTelemetryService sensorTelemetryService;
     private final AlarmEventService alarmEventService;
     private final DeviceStatusService deviceStatusService;
+    private final TelegramNotifier telegramNotifier;
     private final String topicPrefix;
 
     public MqttMessageHandler(ObjectMapper objectMapper,
                               SensorTelemetryService sensorTelemetryService,
                               AlarmEventService alarmEventService,
                               DeviceStatusService deviceStatusService,
+                              TelegramNotifier telegramNotifier,
                               MqttProperties mqttProperties) {
         this.objectMapper = objectMapper;
         this.sensorTelemetryService = sensorTelemetryService;
         this.alarmEventService = alarmEventService;
         this.deviceStatusService = deviceStatusService;
+        this.telegramNotifier = telegramNotifier;
         this.topicPrefix = mqttProperties.topicPrefix();
     }
 
@@ -96,13 +100,20 @@ public class MqttMessageHandler {
             return;
         }
 
-        if (!alarmEventService.save(deviceId, msg.source(), msg.active(), msg.ppm(), toTime(msg.ts()))) {
+        ZonedDateTime time = toTime(msg.ts());
+
+        if (!alarmEventService.save(deviceId, msg.source(), msg.active(), msg.ppm(), time)) {
             log.debug("[{}] Ponovljena poruka o alarmu", deviceId);
             return;
         }
 
         log.warn("[{}] ALARM {} ({}): {} ppm", deviceId, msg.active() ? "UKLJUCEN" : "iskljucen",
                 msg.source(), msg.ppm());
+
+        // Ponovljena poruka je vec odbijena iznad, pa za jedan alarm ide jedno obavestenje.
+        if (msg.source().equals("co")) {
+            telegramNotifier.coAlarm(deviceId, msg.active(), msg.ppm(), time);
+        }
     }
 
     private void handleStatus(String deviceId, StatusMessage msg) {

@@ -55,6 +55,15 @@
       </form>
     </section>
 
+    <section class="card daily">
+      <h2>Dnevni pregled</h2>
+      <p class="muted">Poslednjih 7 dana, od ponoći do ponoći.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Dan</th><th class="num">Najviše (ppm)</th><th class="num">Prosek (ppm)</th><th class="num" id="above-head">Iznad praga</th></tr></thead>
+        <tbody id="daily-rows"></tbody>
+      </table></div>
+    </section>
+
     <div class="buttons filters" id="periods" role="group" aria-label="Period">
       <button type="button" data-minutes="60">1 sat</button>
       <button type="button" data-minutes="360">6 sati</button>

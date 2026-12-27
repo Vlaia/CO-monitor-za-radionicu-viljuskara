@@ -3,6 +3,7 @@ package com.example.homesec.controller;
 import com.example.homesec.config.CoProperties;
 import com.example.homesec.mqtt.MqttSubscriber;
 import com.example.homesec.service.AlarmEventService;
+import com.example.homesec.service.CoOverviewService;
 import com.example.homesec.service.DeviceStatusService;
 import com.example.homesec.service.SensorTelemetryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,7 @@ class DeviceControllerTest {
 
     private MqttSubscriber mqtt;
     private DeviceStatusService statuses;
+    private CoOverviewService overview;
     private MockMvc mvc;
 
     @BeforeEach
@@ -35,11 +37,14 @@ class DeviceControllerTest {
         SensorTelemetryService telemetry = mock(SensorTelemetryService.class);
         when(telemetry.findLastCo(any())).thenReturn(Optional.empty());
 
+        overview = mock(CoOverviewService.class);
+
         DeviceController controller = new DeviceController();
         ReflectionTestUtils.setField(controller, "mqttSubscriber", mqtt);
         ReflectionTestUtils.setField(controller, "deviceStatusService", statuses);
         ReflectionTestUtils.setField(controller, "sensorTelemetryService", telemetry);
         ReflectionTestUtils.setField(controller, "alarmEventService", mock(AlarmEventService.class));
+        ReflectionTestUtils.setField(controller, "coOverviewService", overview);
         ReflectionTestUtils.setField(controller, "coProperties", new CoProperties(35, 100));
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -98,5 +103,24 @@ class DeviceControllerTest {
 
         mvc.perform(get("/device/radiona1/stanje"))
                 .andExpect(jsonPath("$.warnPpm").value(40)).andExpect(jsonPath("$.alarmPpm").value(90));
+    }
+
+    @Test
+    void dailyOverviewUsesAlarmLimitOfDevice() throws Exception {
+        mvc.perform(get("/device/radiona1/co/dnevno")).andExpect(status().isOk());
+        verify(overview).daily("radiona1", 7, 100);
+
+        statuses.update("radiona1", true, "0.1.0", "10.0.0.5", "radno", 40, 90);
+
+        mvc.perform(get("/device/radiona1/co/dnevno?days=3")).andExpect(status().isOk());
+        verify(overview).daily("radiona1", 3, 90);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, 32})
+    void badNumberOfDaysIsRejected(int days) throws Exception {
+        mvc.perform(get("/device/radiona1/co/dnevno?days=" + days)).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(overview);
     }
 }
